@@ -377,7 +377,7 @@
       </header>
       ${editable ? `<div class="dv-tools" role="toolbar" aria-label="Fill in tools">
         <button type="button" class="dv-tool" data-tool="text" title="Click on the page to type text">+ Text</button>
-        <span class="dv-markwrap"><button type="button" class="dv-tool dv-fontbtn" data-fontbtn aria-haspopup="menu" aria-expanded="false" title="Choose the writing style">Aa Font ▾</button><div class="dv-menu" data-menu="font" role="menu" hidden><button type="button" role="menuitem" data-font="hand2" style="font-family:'Finger Paint',cursive">Handwriting 2</button><button type="button" role="menuitem" data-font="hand1" style="font-family:'Indie Flower',cursive;font-size:1.15rem">Handwriting 1</button><button type="button" role="menuitem" data-font="normal" style="font-family:Helvetica,Arial,sans-serif">Normal</button></div></span><span class="dv-markwrap"><button type="button" class="dv-tool" data-tool="tick" aria-haspopup="menu" aria-expanded="false" title="Choose a tick, cross or circle, then click on the page">✓ Tick ▾</button><div class="dv-menu" data-menu="mark" role="menu" hidden><button type="button" role="menuitem" data-mark="tick">✓ Tick</button><button type="button" role="menuitem" data-mark="cross">✗ Cross</button><button type="button" role="menuitem" data-mark="circle">◯ Circle</button></div></span>
+        <span class="dv-markwrap"><button type="button" class="dv-tool" data-tool="tick" aria-haspopup="menu" aria-expanded="false" title="Choose a tick, cross or circle, then click on the page">✓ Tick ▾</button><div class="dv-menu" data-menu="mark" role="menu" hidden><button type="button" role="menuitem" data-mark="tick">✓ Tick</button><button type="button" role="menuitem" data-mark="cross">✗ Cross</button><button type="button" role="menuitem" data-mark="circle">◯ Circle</button></div></span>
         <button type="button" class="dv-tool" data-tool="date" title="Click on the page to place today's date">Date</button>
         <button type="button" class="dv-tool" data-tool="stamp" title="Add your company stamp (name, date and details)">&#9635; Stamp</button>
         <button type="button" class="dv-tool" data-tool="sign" title="Sign with your finger or mouse">&#9998; Sign</button>
@@ -700,7 +700,7 @@
       }
     }
     // keep the screen honest while scrolling and in the background (some phones drop canvases without telling us)
-    scrollEl.addEventListener('scroll', () => sweepSoon(60), { passive: true });
+    scrollEl.addEventListener('scroll', () => { sweepSoon(60); positionFmt(); }, { passive: true });
     const watchdog = setInterval(() => sweepSoon(0), 1500);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sweepSoon(100); });
 
@@ -714,6 +714,15 @@
       normal: { label: 'Normal', css: 'Helvetica, Arial, sans-serif', scale: 1, lh: 1.2, raster: false },
     };
     const fontOf = (it) => FONTS[(it && it.font) || 'hand2'] || FONTS.hand2;
+    const INK_DEFAULT = '#0a0a20';
+    const inkOf = (it) => (it && /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : INK_DEFAULT);
+    function applyTextStyle(it, ta, scale) {
+      const F = fontOf(it);
+      ta.style.fontFamily = F.css; ta.style.lineHeight = String(F.lh);
+      ta.style.fontSize = it.size * F.scale * scale + 'px';
+      ta.style.fontWeight = it.bold ? '700' : '400'; ta.style.fontStyle = it.italic ? 'italic' : 'normal';
+      ta.style.textDecoration = it.underline ? 'underline' : 'none'; ta.style.color = inkOf(it);
+    }
     const INK = '#0a0a20';
     function handFontReady() {
       try {
@@ -757,12 +766,17 @@
       if (c.width * c.height > 40e6) return null;
       const ctx = c.getContext('2d'); if (!ctx) return null;
       ctx.scale(S, S);
-      ctx.font = fs + 'px ' + (getComputedStyle(ta).fontFamily || 'cursive');
-      ctx.fillStyle = INK; ctx.textBaseline = 'alphabetic';
+      ctx.font = (it.italic ? 'italic ' : '') + (it.bold ? 'bold ' : '') + fs + 'px ' + (getComputedStyle(ta).fontFamily || 'cursive');
+      ctx.fillStyle = inkOf(it); ctx.strokeStyle = inkOf(it); ctx.lineWidth = Math.max(0.6, fs * 0.06); ctx.textBaseline = 'alphabetic';
       const m = ctx.measureText('Mg');
       const asc = m.fontBoundingBoxAscent != null ? m.fontBoundingBoxAscent : fs * 0.82, desc = m.fontBoundingBoxDescent != null ? m.fontBoundingBoxDescent : fs * 0.25;
       const base = (lh - (asc + desc)) / 2 + asc; // how a browser centres a line of text in its line box
-      lines.forEach((ln, k) => { const t = ln.replace(/\s+$/, ''); if (t) ctx.fillText(t, padX, padY + k * lh + base); });
+      lines.forEach((ln, k) => {
+        const t = ln.replace(/\s+$/, ''); if (!t) return;
+        const y = padY + k * lh + base;
+        ctx.fillText(t, padX, y);
+        if (it.underline) { const w = ctx.measureText(t).width, uy = y + fs * 0.12; ctx.beginPath(); ctx.moveTo(padX, uy); ctx.lineTo(padX + w, uy); ctx.stroke(); }
+      });
       const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
       if (!blob) return null;
       return { bytes: new Uint8Array(await blob.arrayBuffer()), heightPt };
@@ -864,6 +878,7 @@
       const place = () => {
         wrap.style.left = it.x * state.scale + 'px'; wrap.style.top = it.y * state.scale + 'px';
         wrap.style.width = it.w * state.scale + 'px'; wrap.style.height = it.h * state.scale + 'px';
+        if (state.selected === it.id && typeof positionFmt === 'function') requestAnimationFrame(positionFmt); // the bar follows the box
       };
       place();
       const handle = document.createElement('span');
@@ -912,7 +927,7 @@
         const ta = document.createElement('textarea');
         ta.value = it.text || '';
         ta.spellcheck = false;
-        { const F = fontOf(it); ta.style.fontFamily = F.css; ta.style.lineHeight = String(F.lh); ta.style.fontSize = it.size * F.scale * s + 'px'; }
+        applyTextStyle(it, ta, s);
         ta.setAttribute('aria-label', 'Text box');
         ta.addEventListener('input', () => {
           it.text = ta.value;
@@ -971,11 +986,11 @@
       root.querySelectorAll('.dv-item.sel').forEach((e) => e.classList.remove('sel'));
       const el = root.querySelector('.dv-item[data-id="' + id + '"]');
       if (el) el.classList.add('sel');
-      if (typeof syncFontBtn === 'function') syncFontBtn();
+      syncFmt();
     }
     function deselect(keepFocus) {
       state.selected = null;
-      if (typeof syncFontBtn === 'function') setTimeout(syncFontBtn, 0);
+      syncFmt();
       state.lastFocus = null;
       root.querySelectorAll('.dv-item.sel').forEach((e) => e.classList.remove('sel'));
       const a = document.activeElement;
@@ -1184,6 +1199,13 @@
       // 2. free text / ticks / dates
       const font = await doc.embedFont(L.StandardFonts.Helvetica);
       const black = L.rgb(0.04, 0.04, 0.12);
+      const rgbOf = (hex) => { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return black; const n = parseInt(m[1], 16); return L.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+      const faces = { '': font };
+      const faceFor = async (it) => {
+        const k = (it.bold ? 'B' : '') + (it.italic ? 'I' : '');
+        if (!faces[k]) faces[k] = await doc.embedFont(L.StandardFonts[{ B: 'HelveticaBold', I: 'HelveticaOblique', BI: 'HelveticaBoldOblique' }[k]]);
+        return faces[k];
+      };
       const sigImgs = new Map();
       const drawItem = async (it) => {
         const p = state.pages[it.page - 1];
@@ -1232,11 +1254,12 @@
           page.drawLine({ start: b, end: c, thickness, color: black, lineCap: 1 });
           return;
         }
-        const text = safeText(font, it.text || '');
+        const face = await faceFor(it);
+        const text = safeText(face, it.text || '');
         if (!text.trim()) return;
         const taEl = (root.querySelector('.dv-item[data-id="' + it.id + '"]') || {})._ta;
         const seen = taEl ? screenLines(taEl, it.text || '') : null;
-        const lines = seen ? seen.map((ln) => safeText(font, ln.replace(/\s+$/, ''))) : wrapLines(text, font, it.size, Math.max(10, it.w - 6));
+        const lines = seen ? seen.map((ln) => safeText(face, ln.replace(/\s+$/, ''))) : wrapLines(text, face, it.size, Math.max(10, it.w - 6));
         // preferred: draw the person's handwriting exactly as they see it
         if (seen && fontOf(it).raster && seen.some((ln) => ln.trim())) {
           try {
@@ -1253,7 +1276,12 @@
         lines.forEach((ln, k) => {
           if (!ln) return;
           const [px, py] = toPdf(it.x + 2, it.y + 1 + it.size * 0.93 + k * it.size * 1.2);
-          page.drawText(ln, { x: px, y: py, size: it.size, font, color: black, rotate: L.degrees(rot) });
+          page.drawText(ln, { x: px, y: py, size: it.size, font: face, color: rgbOf(inkOf(it)), rotate: L.degrees(rot) });
+          if (it.underline) {
+            const wpt = face.widthOfTextAtSize(ln, it.size), uy = it.y + 1 + it.size * 0.93 + k * it.size * 1.2 + it.size * 0.12;
+            const [ax, ay] = toPdf(it.x + 2, uy), [bx, by] = toPdf(it.x + 2 + wpt, uy);
+            page.drawLine({ start: { x: ax, y: ay }, end: { x: bx, y: by }, thickness: Math.max(0.5, it.size * 0.06), color: rgbOf(inkOf(it)) });
+          }
         });
       };
       for (const it of state.items) await drawItem(it);
@@ -1571,22 +1599,15 @@
       });
     }
 
-    // ------------------------------------------------------------ small drop-down menus: tick / cross / circle, and Font
+    // ------------------------------------------------------------ drop-down menu: tick / cross / circle
     const menuEl = (n) => root.querySelector('.dv-menu[data-menu="' + n + '"]');
     function markBtn() { return root.querySelector('[data-tool="tick"]'); }
-    function fontBtn() { return root.querySelector('[data-fontbtn]'); }
     function syncMarkBtn() {
       const b = markBtn(); if (!b) return;
       b.textContent = MARK_LABEL[state.mark] + ' ▾';
       root.querySelectorAll('[data-mark]').forEach((m) => m.classList.toggle('cur', m.dataset.mark === state.mark));
     }
-    function currentFont() { const sel = state.selected && state.items.find((x) => x.id === state.selected); return sel && sel.type === 'text' ? (sel.font || 'hand2') : state.font; }
-    function syncFontBtn() {
-      const b = fontBtn(); if (!b) return;
-      const k = currentFont(); b.textContent = 'Aa ' + FONTS[k].label + ' ▾';
-      root.querySelectorAll('[data-font]').forEach((m) => m.classList.toggle('cur', m.dataset.font === k));
-    }
-    function closeMenus() { root.querySelectorAll('.dv-menu').forEach((m) => { m.hidden = true; }); [markBtn(), fontBtn()].forEach((b) => b && b.setAttribute('aria-expanded', 'false')); }
+    function closeMenus() { root.querySelectorAll('.dv-menu').forEach((m) => { m.hidden = true; }); const b = markBtn(); if (b) b.setAttribute('aria-expanded', 'false'); }
     function toggleMenu(name, btn) {
       const m = menuEl(name); if (!m) return;
       const wasOpen = !m.hidden; closeMenus();
@@ -1600,30 +1621,80 @@
       try { localStorage.setItem('mw:mark', state.mark); } catch (_) {}
       syncMarkBtn(); closeMenus(); setTool('tick'); // ready to place: tap on the page
     }
+    root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.querySelector('.dv-menu:not([hidden])')) { e.stopPropagation(); closeMenus(); } }, true);
+    if (editable) syncMarkBtn();
+
+    // ------------------------------------------------------------ text formatting bar: shows only while a text box is selected
+    const INK_CHOICES = [['#0a0a20', 'Black'], ['#1b3fa0', 'Blue'], ['#c0261a', 'Red'], ['#157347', 'Green']];
+    let fmtEl = null;
+    function selText() { const it = state.selected && state.items.find((x) => x.id === state.selected); return it && it.type === 'text' ? it : null; }
+    function buildFmt() {
+      if (fmtEl || !editable) return;
+      fmtEl = document.createElement('div');
+      fmtEl.className = 'dv-fmt'; fmtEl.hidden = true; fmtEl.setAttribute('role', 'toolbar'); fmtEl.setAttribute('aria-label', 'Text formatting');
+      fmtEl.innerHTML = '<select class="dv-fmt-font" aria-label="Font">' + ['hand2', 'hand1', 'normal'].map((k) => '<option value="' + k + '">' + FONTS[k].label + '</option>').join('') + '</select>' +
+        '<span class="dv-fmt-size"><button type="button" data-fmt="size-" aria-label="Smaller text">&minus;</button><input class="dv-fmt-sz" type="number" min="6" max="72" step="1" inputmode="numeric" aria-label="Font size" /><button type="button" data-fmt="size+" aria-label="Bigger text">+</button></span>' +
+        '<button type="button" class="dv-fmt-b" data-fmt="bold" aria-pressed="false" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>' +
+        '<button type="button" class="dv-fmt-i" data-fmt="italic" aria-pressed="false" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>' +
+        '<button type="button" class="dv-fmt-u" data-fmt="underline" aria-pressed="false" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>' +
+        '<span class="dv-fmt-colors" role="group" aria-label="Text colour">' + INK_CHOICES.map(([h, n]) => '<button type="button" data-color="' + h + '" aria-label="' + n + '" title="' + n + '" style="background:' + h + '"></button>').join('') + '</span>';
+      root.appendChild(fmtEl);
+      // keep the cursor in the text box while using the buttons (the drop-down and the number box need their own focus)
+      fmtEl.addEventListener('pointerdown', (e) => { if (!e.target.closest('select, input')) e.preventDefault(); });
+      fmtEl.addEventListener('click', (e) => {
+        const it = selText(); if (!it) return;
+        const b = e.target.closest('[data-fmt],[data-color]'); if (!b) return;
+        if (b.dataset.color) { it.color = b.dataset.color; restyle(it); return; }
+        const k = b.dataset.fmt;
+        if (k === 'size-' || k === 'size+') { setTextSize(it, it.size + (k === 'size+' ? 1 : -1)); return; }
+        toggleFmt(it, k);
+      });
+      fmtEl.querySelector('.dv-fmt-font').addEventListener('change', (e) => { const it = selText(); if (it) chooseFont(e.target.value); });
+      fmtEl.querySelector('.dv-fmt-sz').addEventListener('change', (e) => { const it = selText(); if (it) setTextSize(it, parseFloat(e.target.value) || it.size); });
+    }
+    function restyle(it) {
+      const el = root.querySelector('.dv-item[data-id="' + it.id + '"]'), ta = el && el._ta;
+      if (ta) { applyTextStyle(it, ta, state.scale); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+      touch(); syncFmt();
+    }
+    function toggleFmt(it, k) { it[k] = !it[k]; restyle(it); }
+    function setTextSize(it, v) { it.size = Math.max(6, Math.min(72, Math.round(v))); restyle(it); }
     function chooseFont(key) {
       if (!FONTS[key]) return;
       state.font = key; // new text boxes use it from now on
       try { localStorage.setItem('mw:font', key); } catch (_) {}
-      const sel = state.selected && state.items.find((x) => x.id === state.selected);
-      if (sel && sel.type === 'text') { // and the box you have selected changes now
-        sel.font = key;
-        const el = root.querySelector('.dv-item[data-id="' + sel.id + '"]'), ta = el && el._ta;
-        if (ta) { const F = fontOf(sel); ta.style.fontFamily = F.css; ta.style.lineHeight = String(F.lh); ta.style.fontSize = sel.size * F.scale * state.scale + 'px'; ta.dispatchEvent(new Event('input', { bubbles: true })); }
-        touch();
-      }
-      syncFontBtn(); closeMenus();
+      const it = selText(); if (it) { it.font = key; restyle(it); }
     }
-    root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.querySelector('.dv-menu:not([hidden])')) { e.stopPropagation(); closeMenus(); } }, true);
-    if (editable) { syncMarkBtn(); syncFontBtn(); }
+    function syncFmt() {
+      if (!editable) return;
+      buildFmt(); if (!fmtEl) return;
+      const it = selText();
+      if (!it) { fmtEl.hidden = true; return; }
+      fmtEl.hidden = false;
+      fmtEl.querySelector('.dv-fmt-font').value = it.font || 'hand2';
+      const sz = fmtEl.querySelector('.dv-fmt-sz'); if (document.activeElement !== sz) sz.value = it.size;
+      [['bold', '.dv-fmt-b'], ['italic', '.dv-fmt-i'], ['underline', '.dv-fmt-u']].forEach(([k, sel]) => { const b = fmtEl.querySelector(sel); b.setAttribute('aria-pressed', String(!!it[k])); b.classList.toggle('on', !!it[k]); });
+      fmtEl.querySelectorAll('[data-color]').forEach((b) => b.classList.toggle('on', b.dataset.color.toLowerCase() === inkOf(it).toLowerCase()));
+      positionFmt();
+    }
+    function positionFmt() {
+      if (!fmtEl || fmtEl.hidden) return;
+      const it = selText(); const el = it && root.querySelector('.dv-item[data-id="' + it.id + '"]');
+      if (!el) { fmtEl.hidden = true; return; }
+      const r = el.getBoundingClientRect(), sc = scrollEl.getBoundingClientRect();
+      if (r.bottom < sc.top || r.top > sc.bottom) { fmtEl.style.visibility = 'hidden'; return; } // box scrolled out of view
+      fmtEl.style.visibility = 'visible';
+      const bw = fmtEl.offsetWidth, bh = fmtEl.offsetHeight, gap = innerWidth < 760 ? 44 : 14; // phones: clear the move / duplicate / delete buttons
+      let top = r.top - bh - gap;
+      if (top < sc.top + 4) top = Math.min(r.bottom + 12, innerHeight - bh - 8);
+      fmtEl.style.top = Math.round(top) + 'px';
+      fmtEl.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - bw - 8))) + 'px';
+    }
 
     // ------------------------------------------------------------ events
     root.addEventListener('click', (e) => {
       const mk = e.target.closest('[data-mark]');
       if (mk && root.contains(mk)) { chooseMark(mk.dataset.mark); return; }
-      const fk = e.target.closest('[data-font]');
-      if (fk && root.contains(fk)) { chooseFont(fk.dataset.font); return; }
-      const fb = e.target.closest('[data-fontbtn]');
-      if (fb && root.contains(fb)) { toggleMenu('font', fb); return; }
       if (!e.target.closest('.dv-markwrap')) closeMenus();
       const t = e.target.closest('[data-act],[data-tool]');
       if (!t || !root.contains(t)) return;
@@ -1646,7 +1717,7 @@
           const d = t.dataset.act === 'size-up' ? 1 : -1;
           const it = state.items.find((i) => i.id === state.selected && i.type !== 'tick' && i.type !== 'stamp' && i.type !== 'signature') || null;
           const tick = state.items.find((i) => i.id === state.selected && i.type === 'tick') || null;
-          if (it) { it.size = Math.max(6, Math.min(28, it.size + d)); state.defaultSize = it.size; const el = root.querySelector('.dv-item[data-id="' + it.id + '"] textarea'); if (el) el.style.fontSize = it.size * fontOf(it).scale * state.scale + 'px'; touch(); }
+          if (it) { it.size = Math.max(6, Math.min(28, it.size + d)); state.defaultSize = it.size; const el = root.querySelector('.dv-item[data-id="' + it.id + '"] textarea'); if (el) el.style.fontSize = it.size * fontOf(it).scale * state.scale + 'px'; touch(); syncFmt(); }
           else if (state.items.find((i) => i.id === state.selected && (i.type === 'stamp' || i.type === 'signature'))) {
             const st = state.items.find((i) => i.id === state.selected); const k = d > 0 ? 1.12 : 1 / 1.12;
             const nw = Math.max(50, Math.min(420, st.w * k)); st.h = st.h * (nw / st.w); st.w = nw;
@@ -1666,6 +1737,7 @@
     $('.dv-close').addEventListener('click', close);
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'd' && editable && state.selected && !root.querySelector('.dv-stampdlg, .dv-sigdlg, .dv-dldlg')) { e.preventDefault(); duplicateItem(state.selected); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && editable && ['b', 'i', 'u'].includes(String(e.key).toLowerCase()) && selText()) { e.preventDefault(); toggleFmt(selText(), { b: 'bold', i: 'italic', u: 'underline' }[String(e.key).toLowerCase()]); return; }
       if (e.key !== 'Escape') return;
       const sd = root.querySelector('.dv-stampdlg, .dv-sigdlg, .dv-dldlg'); if (sd) { sd.remove(); return; }
       if (emailEl && !emailEl.hidden) { emailEl.hidden = true; return; }
