@@ -700,7 +700,7 @@
       }
     }
     // keep the screen honest while scrolling and in the background (some phones drop canvases without telling us)
-    scrollEl.addEventListener('scroll', () => { sweepSoon(60); positionFmt(); }, { passive: true });
+    scrollEl.addEventListener('scroll', () => { sweepSoon(60); }, { passive: true });
     const watchdog = setInterval(() => sweepSoon(0), 1500);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sweepSoon(100); });
 
@@ -878,7 +878,6 @@
       const place = () => {
         wrap.style.left = it.x * state.scale + 'px'; wrap.style.top = it.y * state.scale + 'px';
         wrap.style.width = it.w * state.scale + 'px'; wrap.style.height = it.h * state.scale + 'px';
-        if (state.selected === it.id && typeof positionFmt === 'function') requestAnimationFrame(positionFmt); // the bar follows the box
       };
       place();
       const handle = document.createElement('span');
@@ -1631,14 +1630,16 @@
     function buildFmt() {
       if (fmtEl || !editable) return;
       fmtEl = document.createElement('div');
-      fmtEl.className = 'dv-fmt'; fmtEl.hidden = true; fmtEl.setAttribute('role', 'toolbar'); fmtEl.setAttribute('aria-label', 'Text formatting');
-      fmtEl.innerHTML = '<select class="dv-fmt-font" aria-label="Font">' + ['hand2', 'hand1', 'normal'].map((k) => '<option value="' + k + '">' + FONTS[k].label + '</option>').join('') + '</select>' +
+      fmtEl.className = 'dv-fmt'; fmtEl.setAttribute('role', 'toolbar'); fmtEl.setAttribute('aria-label', 'Text formatting');
+      fmtEl.innerHTML = '<div class="dv-fmt-row"><select class="dv-fmt-font" aria-label="Font">' + ['hand2', 'hand1', 'normal'].map((k) => '<option value="' + k + '">' + FONTS[k].label + '</option>').join('') + '</select>' +
         '<span class="dv-fmt-size"><button type="button" data-fmt="size-" aria-label="Smaller text">&minus;</button><input class="dv-fmt-sz" type="number" min="6" max="72" step="1" inputmode="numeric" aria-label="Font size" /><button type="button" data-fmt="size+" aria-label="Bigger text">+</button></span>' +
         '<button type="button" class="dv-fmt-b" data-fmt="bold" aria-pressed="false" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>' +
         '<button type="button" class="dv-fmt-i" data-fmt="italic" aria-pressed="false" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>' +
         '<button type="button" class="dv-fmt-u" data-fmt="underline" aria-pressed="false" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>' +
-        '<span class="dv-fmt-colors" role="group" aria-label="Text colour">' + INK_CHOICES.map(([h, n]) => '<button type="button" data-color="' + h + '" aria-label="' + n + '" title="' + n + '" style="background:' + h + '"></button>').join('') + '</span>';
-      root.appendChild(fmtEl);
+        '<span class="dv-fmt-colors" role="group" aria-label="Text colour">' + INK_CHOICES.map(([h, n]) => '<button type="button" data-color="' + h + '" aria-label="' + n + '" title="' + n + '" style="background:' + h + '"></button>').join('') + '</span></div>';
+      const wrap = document.createElement('div'); wrap.className = 'dv-fmtwrap'; wrap.setAttribute('aria-hidden', 'true'); wrap.appendChild(fmtEl);
+      const tools = root.querySelector('.dv-tools');
+      if (tools) tools.insertAdjacentElement('afterend', wrap); else root.appendChild(wrap);
       // keep the cursor in the text box while using the buttons (the drop-down and the number box need their own focus)
       fmtEl.addEventListener('pointerdown', (e) => { if (!e.target.closest('select, input')) e.preventDefault(); });
       fmtEl.addEventListener('click', (e) => {
@@ -1668,27 +1669,14 @@
     function syncFmt() {
       if (!editable) return;
       buildFmt(); if (!fmtEl) return;
-      const it = selText();
-      if (!it) { fmtEl.hidden = true; return; }
-      fmtEl.hidden = false;
+      const wrap = fmtEl.parentElement, it = selText();
+      wrap.classList.toggle('open', !!it); wrap.setAttribute('aria-hidden', String(!it));
+      if ('inert' in wrap) wrap.inert = !it;
+      if (!it) return;
       fmtEl.querySelector('.dv-fmt-font').value = it.font || 'hand2';
       const sz = fmtEl.querySelector('.dv-fmt-sz'); if (document.activeElement !== sz) sz.value = it.size;
       [['bold', '.dv-fmt-b'], ['italic', '.dv-fmt-i'], ['underline', '.dv-fmt-u']].forEach(([k, sel]) => { const b = fmtEl.querySelector(sel); b.setAttribute('aria-pressed', String(!!it[k])); b.classList.toggle('on', !!it[k]); });
       fmtEl.querySelectorAll('[data-color]').forEach((b) => b.classList.toggle('on', b.dataset.color.toLowerCase() === inkOf(it).toLowerCase()));
-      positionFmt();
-    }
-    function positionFmt() {
-      if (!fmtEl || fmtEl.hidden) return;
-      const it = selText(); const el = it && root.querySelector('.dv-item[data-id="' + it.id + '"]');
-      if (!el) { fmtEl.hidden = true; return; }
-      const r = el.getBoundingClientRect(), sc = scrollEl.getBoundingClientRect();
-      if (r.bottom < sc.top || r.top > sc.bottom) { fmtEl.style.visibility = 'hidden'; return; } // box scrolled out of view
-      fmtEl.style.visibility = 'visible';
-      const bw = fmtEl.offsetWidth, bh = fmtEl.offsetHeight, gap = innerWidth < 760 ? 44 : 14; // phones: clear the move / duplicate / delete buttons
-      let top = r.top - bh - gap;
-      if (top < sc.top + 4) top = Math.min(r.bottom + 12, innerHeight - bh - 8);
-      fmtEl.style.top = Math.round(top) + 'px';
-      fmtEl.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - bw - 8))) + 'px';
     }
 
     // ------------------------------------------------------------ events
