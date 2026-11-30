@@ -23,6 +23,24 @@
     return Math.ceil((new Date(iso) - new Date()) / 86400000);
   }
 
+  function renderRecentlyViewed() {
+    const section = document.getElementById('recently-viewed');
+    const list = document.getElementById('rv-list');
+    if (!section || !list) return;
+    let items = [];
+    try { items = JSON.parse(localStorage.getItem('mw_recently_viewed') || '[]'); } catch (_) {}
+    items = (items || []).slice(0, 6);
+    if (!items.length) { section.hidden = true; return; }
+    section.hidden = false;
+    list.innerHTML = items.map((t) => {
+      const close = t.closingDate ? new Date(t.closingDate).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '';
+      return '<a class="rv-item" href="tenders.html?ocid=' + encodeURIComponent(t.ocid) + '">' +
+        '<span class="rv-title">' + esc(t.title || 'Tender') + '</span>' +
+        '<span class="rv-meta">' + esc([t.buyer, t.province, close ? ('Closes ' + close) : ''].filter(Boolean).join(' · ')) + '</span>' +
+        '</a>';
+    }).join('');
+  }
+
   async function init() {
     try { await boot(); } finally { if (window.MWLoader) MWLoader.hide(); }
   }
@@ -40,6 +58,7 @@
     if (window.MWBilling) { MWBilling.mountPlanCard($('#plan-card')); MWBilling.syncNav(); MWBilling.handleReturn(); markAlertsCrown(); window.addEventListener('mw:billing', () => { markAlertsCrown(); refreshDocBoxes(); }); }
     const pending = await applyPending(); // a tender they tried to save / fill in before signing in or registering
     await Promise.all([loadSaved(), loadProfile(), loadCompanyDocs(), loadSignature()]);
+    renderRecentlyViewed();
     await loadAlerts();
     if (pending && pending.type === 'fill') {
       history.replaceState(null, '', location.pathname + '?open=' + encodeURIComponent(pending.tender.ocid) + '&doc=' + (pending.doc | 0));

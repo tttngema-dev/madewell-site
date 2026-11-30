@@ -10,6 +10,153 @@
     tab: 'details',
   };
 
+  // --- v21: search UX helpers ---
+  let loadAbort = null;
+  let loadSeq = 0;
+  const RECENT_KEY = 'mw_recent_searches';
+  const VIEWED_KEY = 'mw_recently_viewed';
+  const POPULAR = [
+    'construction', 'cleaning', 'security', 'IT equipment', 'catering',
+    'transport', 'maintenance', 'medical', 'Gauteng', 'KwaZulu-Natal'
+  ];
+
+  function getRecentSearches() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').slice(0, 8); }
+    catch { return []; }
+  }
+  function pushRecentSearch(q) {
+    q = String(q || '').trim();
+    if (!q || q.length < 2) return;
+    const list = getRecentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase());
+    list.unshift(q);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch (_) {}
+  }
+  function getRecentlyViewed() {
+    try { return JSON.parse(localStorage.getItem(VIEWED_KEY) || '[]').slice(0, 12); }
+    catch { return []; }
+  }
+  function pushRecentlyViewed(t) {
+    if (!t || !t.ocid) return;
+    const entry = {
+      ocid: t.ocid,
+      title: t.title || '',
+      buyer: t.buyer || '',
+      closingDate: t.closingDate || null,
+      province: t.province || '',
+      status: t.status || '',
+      viewedAt: Date.now(),
+    };
+    const list = getRecentlyViewed().filter((x) => x.ocid !== t.ocid);
+    list.unshift(entry);
+    try { localStorage.setItem(VIEWED_KEY, JSON.stringify(list.slice(0, 12))); } catch (_) {}
+  }
+
+  function syncUrl() {
+    const params = new URLSearchParams();
+    if (state.q) params.set('q', state.q);
+    if (state.status && state.status !== 'all') params.set('status', state.status);
+    if (state.category) params.set('category', state.category);
+    if (state.province) params.set('province', state.province);
+    if (state.sort && state.sort !== 'recommended') params.set('sort', state.sort);
+    if (state.page > 1) params.set('page', String(state.page));
+    const qs = params.toString();
+    const next = location.pathname + (qs ? '?' + qs : '') + location.hash;
+    if (next !== location.pathname + location.search + location.hash) {
+      history.replaceState({ mwSearch: true }, '', next);
+    }
+  }
+
+  function readUrlIntoState() {
+    const p = new URLSearchParams(location.search);
+    const q = (p.get('q') || '').trim().slice(0, 120);
+    if (q) { state.q = q; const el = $('#q'); if (el) el.value = q; }
+    const st = p.get('status');
+    if (st === 'open' || st === 'closed' || st === 'all') {
+      state.status = st; const el = $('#status'); if (el) el.value = st;
+    }
+    const cat = p.get('category') || '';
+    if (cat) { state.category = cat; const el = $('#category'); if (el) el.value = cat; }
+    const prov = p.get('province') || '';
+    if (prov) {
+      const sel = $('#province');
+      if (sel) {
+        const hit = [...sel.options].find((o) => o.value === prov || o.text === prov);
+        if (hit) { sel.value = hit.value; state.province = hit.value; }
+      }
+    }
+    const sort = p.get('sort');
+    if (sort === 'newest' || sort === 'closing' || sort === 'recommended') {
+      state.sort = sort; const el = $('#sort'); if (el) el.value = sort;
+    }
+    const page = parseInt(p.get('page') || '1', 10);
+    if (page > 1) state.page = page;
+  }
+
+  function renderActiveFilters() {
+    const box = $('#active-filters');
+    if (!box) return;
+    const chips = [];
+    if (state.q) chips.push({ key: 'q', label: 'Search: ' + state.q });
+    if (state.status && state.status !== 'all') chips.push({ key: 'status', label: 'Status: ' + state.status });
+    if (state.category) chips.push({ key: 'category', label: 'Category: ' + state.category });
+    if (state.province) chips.push({ key: 'province', label: 'Province: ' + state.province });
+    if (state.sort && state.sort !== 'recommended') {
+      const sortLabels = { newest: 'Newest first', closing: 'Closing soonest' };
+      chips.push({ key: 'sort', label: sortLabels[state.sort] || state.sort });
+    }
+    if (!chips.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML =
+      chips.map((c) =>
+        '<button type="button" class="filter-chip" data-clear="' + esc(c.key) + '" aria-label="Remove ' + esc(c.label) + '">' +
+        esc(c.label) + ' <span aria-hidden="true">×</span></button>'
+      ).join('') +
+      '<button type="button" class="filter-chip clear-all" data-clear="all">Clear all</button>';
+    box.querySelectorAll('[data-clear]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.clear;
+        if (k === 'all' || k === 'q') { state.q = ''; const el = $('#q'); if (el) el.value = ''; }
+        if (k === 'all' || k === 'status') { state.status = 'all'; const el = $('#status'); if (el) el.value = 'all'; }
+        if (k === 'all' || k === 'category') { state.category = ''; const el = $('#category'); if (el) el.value = ''; }
+        if (k === 'all' || k === 'province') { state.province = ''; const el = $('#province'); if (el) el.value = ''; }
+        if (k === 'all' || k === 'sort') { state.sort = 'recommended'; const el = $('#sort'); if (el) el.value = 'recommended'; }
+        state.page = 1;
+        load();
+      });
+    });
+  }
+
+  function showSuggestions(show) {
+    const box = $('#search-suggest');
+    if (!box) return;
+    if (!show) { box.hidden = true; return; }
+    const recent = getRecentSearches();
+    const popular = POPULAR.filter((p) => !recent.some((r) => r.toLowerCase() === p.toLowerCase())).slice(0, 6);
+    let html = '';
+    if (recent.length) {
+      html += '<div class="suggest-label">Recent</div>' +
+        recent.map((r) => '<button type="button" class="suggest-item" data-q="' + esc(r) + '">' + esc(r) + '</button>').join('');
+    }
+    if (popular.length) {
+      html += '<div class="suggest-label">Popular</div>' +
+        popular.map((r) => '<button type="button" class="suggest-item" data-q="' + esc(r) + '">' + esc(r) + '</button>').join('');
+    }
+    if (!html) { box.hidden = true; return; }
+    box.innerHTML = html;
+    box.hidden = false;
+    box.querySelectorAll('[data-q]').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const q = btn.dataset.q;
+        $('#q').value = q;
+        state.q = q;
+        state.page = 1;
+        showSuggestions(false);
+        load();
+      });
+    });
+  }
+
   function daysUntil(iso) {
     if (!iso) return null;
     return Math.ceil((new Date(iso) - new Date()) / 86400000);
@@ -66,16 +213,26 @@
   async function load() {
     const results = $('#results');
     const meta = $('#meta');
-    results.innerHTML = '<p class="loading">Loading tenders…</p>';
+    results.innerHTML = '<p class="loading" role="status">Loading tenders…</p>';
     meta.textContent = '';
+    renderActiveFilters();
+    syncUrl();
+    if (state.q) pushRecentSearch(state.q);
+
     const params = new URLSearchParams({
       page: String(state.page), pageSize: String(state.pageSize), status: state.status, sort: state.sort,
     });
     if (state.q) params.set('q', state.q);
     if (state.category) params.set('category', state.category);
     if (state.province) params.set('province', state.province);
+
+    // Cancel any in-flight request so older responses cannot overwrite newer ones
+    if (loadAbort) try { loadAbort.abort(); } catch (_) {}
+    const controller = new AbortController();
+    loadAbort = controller;
+    const seq = ++loadSeq;
+
     try {
-      const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 35000);
       let res;
       try {
@@ -83,7 +240,9 @@
       } finally {
         clearTimeout(timer);
       }
+      if (seq !== loadSeq) return; // stale
       const data = await res.json().catch(() => ({}));
+      if (seq !== loadSeq) return;
       if (!res.ok || !data.ok) throw new Error(data.error || 'Request failed');
       state.total = data.total;
       state.items = data.items || [];
@@ -96,12 +255,15 @@
       meta.textContent = metaText;
       renderPager();
     } catch (err) {
+      if (err.name === 'AbortError' && seq !== loadSeq) return; // cancelled by newer search
+      if (seq !== loadSeq) return;
       const msg = err.name === 'AbortError'
         ? 'The tender list is warming up. Wait a few seconds and tap Try again — later loads are instant.'
         : (err.message || 'Could not load tenders.');
-      results.innerHTML = '<p class="error">' + esc(msg) + '</p><p class="fine" style="text-align:center"><button type="button" class="btn small" id="retry-tenders">Try again</button></p>';
+      results.innerHTML = '<p class="error" role="alert">' + esc(msg) + '</p><p class="fine" style="text-align:center"><button type="button" class="btn small" id="retry-tenders">Try again</button></p>';
       meta.textContent = '';
-      $('#pager').hidden = true;
+      const pager = $('#pager');
+      if (pager) pager.hidden = true;
       const retry = document.getElementById('retry-tenders');
       if (retry) retry.addEventListener('click', () => load());
     }
@@ -117,7 +279,27 @@
   function renderList() {
     const results = $('#results');
     if (!state.items.length) {
-      results.innerHTML = '<p class="empty">No tenders found. Try “All” status, clear the search, or a broader keyword.</p>';
+      const hasFilters = !!(state.q || (state.status && state.status !== 'all') || state.category || state.province);
+      results.innerHTML =
+        '<div class="empty-state" role="status">' +
+        '<p class="empty-title">No tenders matched</p>' +
+        '<p class="empty">' + (hasFilters
+          ? 'Try clearing filters, switching status to “All”, or using a broader keyword.'
+          : 'No tenders are available right now. Check back shortly or adjust your search.') + '</p>' +
+        (hasFilters ? '<p class="fine"><button type="button" class="btn small" id="empty-clear">Clear filters</button></p>' : '') +
+        '</div>';
+      const clr = document.getElementById('empty-clear');
+      if (clr) clr.addEventListener('click', () => {
+        state.q = ''; state.status = 'all'; state.category = ''; state.province = ''; state.sort = 'recommended'; state.page = 1;
+        ['q','status','category','province','sort'].forEach((id) => {
+          const el = $('#' + id);
+          if (!el) return;
+          if (id === 'status') el.value = 'all';
+          else if (id === 'sort') el.value = 'recommended';
+          else el.value = '';
+        });
+        load();
+      });
       return;
     }
     results.innerHTML = '';
@@ -286,7 +468,10 @@
       el.tabIndex = on ? 0 : -1;
     });
     const panel = $('#tab-panel');
-    panel.innerHTML = tab === 'documents' ? renderDocsTab(t) : tab === 'source' ? renderSourceTab(t) : renderDetailsTab(t);
+    panel.innerHTML = tab === 'documents' ? renderDocsTab(t)
+      : tab === 'source' ? renderSourceTab(t)
+      : tab === 'checklist' ? renderChecklistTab(t)
+      : renderDetailsTab(t);
     if (tab === 'documents') {
       panel.querySelectorAll('button.doc-open').forEach((b) => b.addEventListener('click', () => openPreview(t, +b.dataset.doc)));
       panel.querySelectorAll('a.doc-open[data-dl]').forEach((a) => a.addEventListener('click', async (e) => {
@@ -297,9 +482,58 @@
         const go = document.createElement('a'); go.href = d.url; go.target = '_blank'; go.rel = 'noopener'; document.body.appendChild(go); go.click(); go.remove();
       }));
     }
+    if (tab === 'checklist') {
+      const data = loadChecklist(t.ocid);
+      panel.querySelectorAll('input[data-cl]').forEach((inp) => {
+        inp.addEventListener('change', () => {
+          data[inp.dataset.cl] = inp.checked;
+          saveChecklist(t.ocid, data);
+          const items = panel.querySelectorAll('input[data-cl]');
+          const done = [...items].filter((x) => x.checked).length;
+          const prog = panel.querySelector('#cl-progress');
+          if (prog) prog.textContent = done + ' of ' + items.length + ' done';
+        });
+      });
+    }
   }
 
+
+  function checklistKey(ocid) { return 'mw_checklist_' + ocid; }
+  function loadChecklist(ocid) {
+    try { return JSON.parse(localStorage.getItem(checklistKey(ocid)) || '{}'); }
+    catch { return {}; }
+  }
+  function saveChecklist(ocid, data) {
+    try { localStorage.setItem(checklistKey(ocid), JSON.stringify(data)); } catch (_) {}
+  }
+  function renderChecklistTab(t) {
+    const items = [
+      { id: 'review', label: 'Review tender requirements' },
+      { id: 'briefing', label: 'Check compulsory briefing' },
+      { id: 'download', label: 'Download official documents' },
+      { id: 'compliance', label: 'Review compliance requirements' },
+      { id: 'supporting', label: 'Prepare supporting documents' },
+      { id: 'complete', label: 'Complete tender documentation' },
+      { id: 'final', label: 'Review final submission' },
+    ];
+    const saved = loadChecklist(t.ocid);
+    const done = items.filter((i) => saved[i.id]).length;
+    return '<div class="checklist">' +
+      '<p class="fine">Optional preparation checklist. This does not guarantee compliance — always follow the official tender documents.</p>' +
+      '<p class="checklist-progress" id="cl-progress">' + done + ' of ' + items.length + ' done</p>' +
+      '<ul class="checklist-list">' +
+      items.map((i) => {
+        const checked = !!saved[i.id];
+        return '<li><label class="checklist-item">' +
+          '<input type="checkbox" data-cl="' + i.id + '"' + (checked ? ' checked' : '') + ' />' +
+          '<span>' + esc(i.label) + '</span></label></li>';
+      }).join('') +
+      '</ul></div>';
+  }
+
+
   async function openDetail(t) {
+    pushRecentlyViewed(t);
     const body = $('#detail-body');
     const nDocs = (t.documents || []).length;
     body.innerHTML =
@@ -309,6 +543,7 @@
       '<div class="tabs" role="tablist" aria-label="Tender sections">' +
       '<button type="button" class="tab on" role="tab" data-tab="details" aria-selected="true">Details</button>' +
       '<button type="button" class="tab" role="tab" data-tab="documents" aria-selected="false" tabindex="-1">Documents' + (nDocs ? ' <span class="count">' + nDocs + '</span>' : '') + '</button>' +
+      '<button type="button" class="tab" role="tab" data-tab="checklist" aria-selected="false" tabindex="-1">Checklist</button>' +
       '<button type="button" class="tab" role="tab" data-tab="source" aria-selected="false" tabindex="-1">Source</button>' +
       '</div>' +
       '<div id="tab-panel" class="tab-panel" role="tabpanel"></div>' +
@@ -360,50 +595,76 @@
     if (searchTimer) clearTimeout(searchTimer);
     state.q = $('#q').value.trim();
     state.page = 1;
+    showSuggestions(false);
     load();
   });
-  $('#q').addEventListener('input', () => {
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      const next = $('#q').value.trim();
-      if (next === state.q) return;
-      state.q = next;
-      state.page = 1;
-      load();
-    }, 350);
-  });
+  const qInput = $('#q');
+  if (qInput) {
+    qInput.addEventListener('input', () => {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        const next = qInput.value.trim();
+        if (next === state.q) return;
+        state.q = next;
+        state.page = 1;
+        load();
+      }, 350);
+    });
+    qInput.addEventListener('focus', () => {
+      if (!qInput.value.trim()) showSuggestions(true);
+    });
+    qInput.addEventListener('blur', () => {
+      setTimeout(() => showSuggestions(false), 180);
+    });
+  }
   ['status', 'category', 'province', 'sort'].forEach((id) => {
-    $('#' + id).addEventListener('change', () => {
-      state[id] = $('#' + id).value;
+    const el = $('#' + id);
+    if (el) el.addEventListener('change', () => {
+      state[id] = el.value;
       state.page = 1;
       load();
     });
   });
-  $('#prev').addEventListener('click', () => {
+  const prevBtn = $('#prev'), nextBtn = $('#next');
+  if (prevBtn) prevBtn.addEventListener('click', () => {
     if (state.page > 1) { state.page -= 1; load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   });
-  $('#next').addEventListener('click', () => {
+  if (nextBtn) nextBtn.addEventListener('click', () => {
     const totalPages = Math.ceil(state.total / state.pageSize);
     if (state.page < totalPages) { state.page += 1; load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   });
-  $('#detail-close').addEventListener('click', closeDetail);
-  $('#detail-backdrop').addEventListener('click', closeDetail);
+  const closeBtn = $('#detail-close'), backdrop = $('#detail-backdrop');
+  if (closeBtn) closeBtn.addEventListener('click', closeDetail);
+  if (backdrop) backdrop.addEventListener('click', closeDetail);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#detail').hidden && !document.querySelector('.dv')) closeDetail();
+    if (e.key === 'Escape' && $('#detail') && !$('#detail').hidden && !document.querySelector('.dv')) closeDetail();
   });
 
-  state.status = $('#status').value;
-  state.category = $('#category').value;
-  state.province = $('#province').value;
-  state.sort = $('#sort').value;
+  // Initialise filters from DOM defaults, then overlay URL params (shareable searches)
+  if ($('#status')) state.status = $('#status').value;
+  if ($('#category')) state.category = $('#category').value;
+  if ($('#province')) state.province = $('#province').value;
+  if ($('#sort')) state.sort = $('#sort').value;
+  readUrlIntoState();
+
   const fToggle = $('#filters-toggle'), fRow = $('#filters-row');
-  if (fToggle) fToggle.addEventListener('click', () => { const on = fRow.classList.toggle('open'); fToggle.setAttribute('aria-expanded', String(on)); });
-  const urlP = new URLSearchParams(location.search).get('province'); // from the province pages
-  if (urlP) { const sel = $('#province'); const hit = [...sel.options].find((o) => o.value === urlP || o.text === urlP); if (hit) { sel.value = hit.value; state.province = hit.value; } }
-  const urlS = new URLSearchParams(location.search).get('status'); // from the province / category pages
-  if (urlS === 'open' || urlS === 'closed') { $('#status').value = urlS; state.status = urlS; }
-  const urlQ = new URLSearchParams(location.search).get('q'); // from the homepage search box
-  if (urlQ && urlQ.trim()) { state.q = urlQ.trim().slice(0, 120); $('#q').value = state.q; }
+  if (fToggle && fRow) fToggle.addEventListener('click', () => {
+    const on = fRow.classList.toggle('open');
+    fToggle.setAttribute('aria-expanded', String(on));
+  });
+
+  // Browser back/forward restores search state
+  window.addEventListener('popstate', () => {
+    state.page = 1; state.q = ''; state.status = 'all'; state.category = ''; state.province = ''; state.sort = 'recommended';
+    if ($('#q')) $('#q').value = '';
+    if ($('#status')) $('#status').value = 'all';
+    if ($('#category')) $('#category').value = '';
+    if ($('#province')) $('#province').value = '';
+    if ($('#sort')) $('#sort').value = 'recommended';
+    readUrlIntoState();
+    load();
+  });
+
   if (window.MWAuth) MWAuth.hydrateNav();
   load();
   // links in alert emails open one tender directly: tenders.html?ocid=...
