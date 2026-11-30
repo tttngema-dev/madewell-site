@@ -12,6 +12,7 @@ export const STATIC_URLS = [
  "/popia",
  "/privacy",
  "/terms",
+ "/refund-policy",
  "/tenders-in-eastern-cape",
  "/tenders-in-free-state",
  "/tenders-in-gauteng",
