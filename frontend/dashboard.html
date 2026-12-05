@@ -25,6 +25,7 @@
 <body>
   <header class="top">
     <a class="brand" href="index.html" aria-label="Made Well home"><img src="logo.png" alt="Made Well" width="57" height="84" /></a>
+    <span class="notif-wrap"><button type="button" class="bell-btn" id="notif-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="notif-panel" aria-label="Notifications"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="notif-n" id="notif-n" hidden></span></button></span>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">&#9776;</button>
     <nav id="site-nav" class="site-nav" aria-label="Main">
       <a href="tenders.html">Tenders</a>
@@ -34,7 +35,6 @@
       <a href="about.html">About</a>
       <a href="#" class="btn small pro-btn" data-pro-nav hidden></a>
       <span class="nav-email hide-m" data-auth-email></span>
-      <span class="notif-wrap"><button type="button" class="bell-btn" id="notif-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="notif-panel" aria-label="Notifications"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="notif-n" id="notif-n" hidden></span></button></span>
       <button type="button" class="btn small ghost-btn" id="btn-signout">Sign out</button>
     </nav>
   </header>
@@ -72,7 +72,6 @@
     <div class="dash-tabs" role="tablist" aria-label="Dashboard sections">
       <button type="button" role="tab" id="tabbtn-tenders" aria-controls="tab-tenders" aria-selected="true" data-tab="tenders">Saved tenders <span class="tab-count" id="count-saved"></span></button>
       <button type="button" role="tab" id="tabbtn-profile" aria-controls="tab-profile" aria-selected="false" data-tab="profile">Company profile <span class="tab-meter" id="profile-meter" title="Profile completeness"></span></button>
-      <button type="button" role="tab" id="tabbtn-compliance" aria-controls="tab-compliance" aria-selected="false" data-tab="compliance">Compliance documents</button>
       <button type="button" role="tab" id="tabbtn-alerts" aria-controls="tab-alerts" aria-selected="false" data-tab="alerts"><span class="pro-crown" id="alerts-crown" hidden></span>Tender alerts <span class="tab-meter" id="alerts-meter" title="Tender alerts"></span></button>
     </div>
 
@@ -94,26 +93,6 @@
           <div id="deadlines" class="deadline-list"><p class="muted">Loading…</p></div>
         </aside>
       </div>
-    </div>
-
-    <div id="tab-compliance" class="tab-pane" role="tabpanel" aria-labelledby="tabbtn-compliance" hidden>
-      <section class="card profile-card" id="panel-compliance">
-        <div class="profile-top"><div><h2>Compliance documents</h2>
-          <p class="fine" id="cp-disclaimer">Keep track of the certificates a bid usually needs and when they run out. The dates are the ones you enter. Made Well does not check them with SARS, CSD, CIDB or any other authority.</p></div></div>
-        <div id="cp-list" class="cp-list" aria-live="polite"><p class="muted">Loading…</p></div>
-        <form id="cp-form" class="cp-form" novalidate>
-          <h3>Add a document</h3>
-          <div class="cp-fields">
-            <label>Type <select name="kind"><option value="tax">Tax compliance</option><option value="bbbee">B-BBEE certificate</option><option value="csd">CSD registration</option><option value="cidb">CIDB grading</option><option value="coida">COIDA letter of good standing</option><option value="other">Other</option></select></label>
-            <label>Name (optional) <input name="label" maxlength="80" autocomplete="off" /></label>
-            <label>Reference (optional) <input name="reference" maxlength="60" autocomplete="off" /></label>
-            <label>Issued <input name="issued_on" type="date" /></label>
-            <label>Expires <input name="expires_on" type="date" /></label>
-          </div>
-          <p class="form-msg" id="cp-msg" role="status" hidden></p>
-          <button type="submit" class="btn">Add</button>
-        </form>
-      </section>
     </div>
 
     <div id="tab-alerts" class="tab-pane" role="tabpanel" aria-labelledby="tabbtn-alerts" hidden>

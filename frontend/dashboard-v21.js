@@ -1,4 +1,4 @@
-/* Made Well v21 dashboard add-ons: notification bell and panel, compliance tracker.
+/* Made Well v21 dashboard add-ons: notification bell and panel.
    Works next to dashboard.js. Every call is best-effort: if a v21 table is missing the rest of the dashboard still works. */
 (function () {
   const $ = (s) => document.querySelector(s);
@@ -51,39 +51,11 @@
     }));
   });
 
-  // ------------------------------------------------------------------ compliance data
-  let comp = [];
-  async function loadCompliance() {
-    try { comp = (await api('/api/account/compliance')).items || []; } catch (_) { comp = []; }
-    renderCompliance();
-  }
-
-  // ------------------------------------------------------------------ compliance tracker (dates are typed in by the person; nothing is verified)
-  const KIND = { tax: 'Tax compliance', bbbee: 'B-BBEE certificate', csd: 'CSD registration', cidb: 'CIDB grading', coida: 'COIDA letter of good standing', other: 'Other' };
-  const BADGE = { valid: ['Valid', 'ok'], expiring: ['Expiring soon', 'warn'], expired: ['Past its date', 'bad'], no_expiry: ['No date entered', 'none'] };
-  function renderCompliance() {
-    const box = $('#cp-list'); if (!box) return;
-    if (!comp.length) { box.innerHTML = '<p class="muted">Nothing added yet. Add your tax compliance, B-BBEE certificate, CSD registration and so on, with their dates, and we will remind you before they run out.</p>'; return; }
-    box.innerHTML = '<ul class="cp-items">' + comp.map((c) => { const b = BADGE[c.status] || BADGE.no_expiry; return '<li class="cp-' + b[1] + '"><div><strong>' + esc(c.label || KIND[c.kind]) + '</strong><span class="cp-badge">' + b[0] + (c.status === 'expiring' || c.status === 'valid' ? ' · ' + c.days_left + ' days' : '') + '</span><small>' + esc(KIND[c.kind] || '') + (c.reference ? ' · Ref ' + esc(c.reference) : '') + (c.expires_on ? ' · expires ' + esc(day(c.expires_on)) : '') + '</small></div><button type="button" class="linkish" data-cp-del="' + esc(c.id) + '" aria-label="Remove ' + esc(c.label || KIND[c.kind]) + '">Remove</button></li>'; }).join('') + '</ul>';
-    box.querySelectorAll('[data-cp-del]').forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('Remove this document from the tracker?')) return;
-      try { await api('/api/account/compliance/' + b.dataset.cpDel, { method: 'DELETE' }); comp = comp.filter((c) => c.id !== b.dataset.cpDel); renderCompliance(); } catch (e) { window.MWDash && window.MWDash.toast(e.message || 'Could not remove it', true); }
-    }));
-  }
-  const cpForm = $('#cp-form');
-  if (cpForm) cpForm.addEventListener('submit', async (e) => {
-    e.preventDefault(); const m = $('#cp-msg'); const f = cpForm;
-    const body = { kind: f.kind.value, label: f.label.value, reference: f.reference.value, issued_on: f.issued_on.value, expires_on: f.expires_on.value };
-    m.hidden = false; m.textContent = 'Saving…';
-    try { const r = await api('/api/account/compliance', { method: 'POST', body: JSON.stringify(body) }); comp.push(r.item); comp.sort((a, b) => String(a.expires_on || '9999').localeCompare(String(b.expires_on || '9999'))); renderCompliance(); f.reset(); m.textContent = 'Added ✓'; }
-    catch (err) { m.textContent = err.message || 'Could not save.'; }
-  });
-
   // ------------------------------------------------------------------ start (after the page has checked the person is signed in)
   async function start() {
     let user = null; try { user = await window.MWAuth.getUser(); } catch (_) {}
     if (!user) return;
-    loadNotifs(); loadCompliance();
+    loadNotifs();
     setInterval(() => { if (!document.hidden && panel.hidden) api('/api/account/notifications?limit=1').then((r) => setCount(r.unread || 0)).catch(() => {}); }, 120000);
   }
   start();

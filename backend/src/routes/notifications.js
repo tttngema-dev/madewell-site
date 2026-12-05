@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { supabase } from '../supabase.js';
 import { prefKeyFor, PREF_KEYS, closingRows } from '../lib/notificationRules.js';
+import { pruneClosedSaved } from '../lib/savedPrune.js';
 import { complianceRows } from '../lib/compliance.js';
 
 export const notificationsRouter = Router();
@@ -103,6 +104,7 @@ notificationsRouter.put('/account/notification-prefs', requireAuth, async (req, 
 let running = false;
 export async function runReminders(now = Date.now()) {
   const out = { saved: 0, compliance: 0, created: 0 };
+  await pruneClosedSaved(null, now); // tenders closed more than a day ago leave everyone's dashboard
   const soon = new Date(now + 8 * 864e5).toISOString(), nowIso = new Date(now).toISOString();
   for (let from = 0; from < 50000; from += 1000) { // paged: Supabase returns at most 1000 rows per request
     const { data, error } = await supabase.from('saved_tenders').select('user_id, ocid, title, closing_date, status').in('status', ['watching', 'applying']).gt('closing_date', nowIso).lt('closing_date', soon).order('id', { ascending: true }).range(from, from + 999);

@@ -30,10 +30,6 @@ a.linkish { display: inline-flex; align-items: center; }
 .adv label.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--gold); }
 .adv .adv-note { grid-column: 1 / -1; margin: 0; }
 .toolbar-actions { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; }
-.saved-searches { border: 1px dashed var(--line); border-radius: 10px; padding: .7rem 1rem; }
-.saved-searches ul { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .15rem; }
-.saved-searches li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
-.saved-searches a { color: var(--paper); font-weight: 600; }
 
 /* active filter chips */
 .active-chips { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }

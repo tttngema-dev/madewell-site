@@ -3,6 +3,8 @@
  */
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
+import { pruneClosedSaved } from '../lib/savedPrune.js';
+import { isPastGrace } from '../lib/closedGrace.js';
 import { supabase } from '../supabase.js';
 
 const router = Router();
@@ -84,13 +86,14 @@ router.put('/account/quickfills', requireAuth, async (req, res) => {
 
 router.get('/account/saved', requireAuth, async (req, res) => {
   try {
+    await pruneClosedSaved(req.user.id);
     const { data, error } = await supabase
       .from('saved_tenders')
       .select('*')
       .eq('user_id', req.user.id)
       .order('closing_date', { ascending: true, nullsFirst: false });
     if (error) throw error;
-    res.json({ ok: true, items: data || [] });
+    res.json({ ok: true, items: (data || []).filter((s) => !isPastGrace(s.closing_date)) });
   } catch (err) {
     console.error('[saved get]', err.message);
     res.status(500).json({ ok: false, error: 'Could not load saved tenders' });

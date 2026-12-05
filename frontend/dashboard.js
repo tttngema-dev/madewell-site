@@ -258,7 +258,7 @@
     const deadEl = $('#deadlines');
     try {
       const data = await MWAuth.api('/api/account/saved');
-      const items = data.items || [];
+      const items = (data.items || []).filter((s) => !(s.closing_date && new Date(s.closing_date).getTime() < Date.now() - 864e5)); // closed more than a day ago: gone
       savedItems = items;
       await loadEdits();
       renderStats(items);
@@ -352,13 +352,12 @@
   function showTab(name) {
     document.querySelectorAll('.dash-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
     document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
-    try { history.replaceState(null, '', name === 'profile' || name === 'alerts' || name === 'compliance' ? '#' + name : location.pathname + location.search); } catch (_) {}
+    try { history.replaceState(null, '', name === 'profile' || name === 'alerts' ? '#' + name : location.pathname + location.search); } catch (_) {}
   }
   document.querySelectorAll('.dash-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   if (location.hash === '#profile') showTab('profile');
   if (location.hash === '#alerts') showTab('alerts');
-  if (location.hash === '#compliance') showTab('compliance');
-  window.addEventListener('hashchange', () => { if (location.hash === '#alerts') showTab('alerts'); else if (location.hash === '#profile') showTab('profile'); else if (location.hash === '#compliance') showTab('compliance'); });
+  window.addEventListener('hashchange', () => { if (location.hash === '#alerts') showTab('alerts'); else if (location.hash === '#profile') showTab('profile');; });
   window.MWDash = { showTab: (n) => showTab(n), toast: (t, e) => toast(t, e) };
 
   // ---- your own quick-fill items (kept for good, shown in the document editor) ----

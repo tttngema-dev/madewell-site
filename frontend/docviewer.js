@@ -1408,7 +1408,7 @@
     // ------------------------------------------------------------ attach company documents
     const DOC_ORDER = ['cipc', 'csd', 'tax', 'bbbee', 'cidb', 'vat', 'coida', 'bank', 'directors_id', 'other'];
     const DOC_LABELS = { cipc: 'CIPC registration', csd: 'CSD supplier report', tax: 'Tax compliance / clearance', bbbee: 'B-BBEE certificate', cidb: 'CIDB certificate', vat: 'VAT certificate', coida: 'COIDA letter of good standing', bank: 'Bank confirmation letter', directors_id: 'Directors’ ID copies', other: 'Other document' };
-    const docName = (d) => d.label || DOC_LABELS[d.doc_type] || 'Document';
+    const docName = (d) => d.label || d.upName || DOC_LABELS[d.doc_type] || 'Document';
     const sortDocs = (list) => list.slice().sort((a, b) => (DOC_ORDER.indexOf(a.doc_type) - DOC_ORDER.indexOf(b.doc_type)) || String(a.uploaded_at).localeCompare(String(b.uploaded_at)));
     const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
     function daysLeft(iso) { return iso ? Math.ceil((new Date(iso + 'T23:59:59') - new Date()) / 86400000) : null; }
@@ -1421,15 +1421,17 @@
     }
 
     /** The filled-in tender document, followed by the chosen company documents, as ONE pdf. */
-    async function buildMergedPdf(docs, progress) {
+    async function buildMergedPdf(docs, progress, extras) {
+      extras = extras || [];
       const L = global.PDFLib;
       const out = await L.PDFDocument.load(await buildFilledPdf(), { ignoreEncryption: true });
       const failed = [];
       let n = 0;
-      for (const d of docs) {
-        n++; if (progress) progress(n, docs.length, docName(d));
+      const all = docs.concat(extras);
+      for (const d of all) {
+        n++; if (progress) progress(n, all.length, docName(d));
         try {
-          const bytes = await fetchCompanyDoc(d);
+          const bytes = d.bytes || await fetchCompanyDoc(d);
           if (d.mime_type === 'application/pdf') {
             const src = await L.PDFDocument.load(bytes, { ignoreEncryption: true });
             (await out.copyPages(src, src.getPageIndices())).forEach((pg) => out.addPage(pg));
@@ -1455,8 +1457,9 @@
       dlg.innerHTML = `<form class="dv-email-card dv-dl-card" novalidate>
         <h3>Download</h3>
         <label class="dv-opt"><input type="radio" name="mode" value="asis"><span><b>Download as is</b><small>Just this document, with everything you filled in.</small></span></label>
-        <label class="dv-opt"><input type="radio" name="mode" value="attach"><span><b>Attach my company documents</b><small>Choose which ones to add. They are merged behind this document into one PDF.</small></span></label>
+        <label class="dv-opt"><input type="radio" name="mode" value="attach"><span><b>Attach documents</b><small>Pick from your company documents or upload one now. They are merged behind this document into one PDF.</small></span></label>
         <div class="dv-dl-list" hidden></div>
+        <div class="dv-dl-up" hidden><button type="button" class="dv-btn" data-d="upload">Upload a document</button><input type="file" class="dv-dl-file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple hidden><small>PDF, JPG or PNG, up to 10 MB each. Used for this download only; it is not added to your profile.</small><ul class="dv-dl-extra"></ul></div>
         <p class="dv-email-msg" role="status" hidden></p>
         <div class="dv-email-actions"><button type="button" class="dv-btn" data-d="cancel">Cancel</button><button type="submit" class="dv-btn dv-primary">Download PDF</button></div>
       </form>`;
@@ -1464,12 +1467,29 @@
       const form = dlg.querySelector('form'), list = dlg.querySelector('.dv-dl-list'), msg = dlg.querySelector('.dv-email-msg'), go = form.querySelector('[type=submit]');
       const say = (t, cls) => { msg.hidden = !t; msg.textContent = t || ''; msg.className = 'dv-email-msg ' + (cls || ''); };
       let docs = null;
+      const extras = []; // files uploaded just for this download (kept in the browser only)
+      const up = dlg.querySelector('.dv-dl-up'), fileIn = dlg.querySelector('.dv-dl-file'), extraUl = dlg.querySelector('.dv-dl-extra');
+      function renderExtras() {
+        extraUl.innerHTML = extras.map((x, i) => `<li><span>${esc(x.upName)} · ${fmtSize(x.bytes.length)}</span><button type="button" class="dv-linkbtn" data-d="rm-extra" data-i="${i}" aria-label="Remove ${esc(x.upName)}">Remove</button></li>`).join('');
+      }
+      async function addFiles(files) {
+        const problems = [];
+        for (const f of files) {
+          const ext = (f.name.split('.').pop() || '').toLowerCase();
+          const mime = f.type && f.type !== 'application/octet-stream' ? f.type : ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' })[ext] || '';
+          if (!['application/pdf', 'image/png', 'image/jpeg'].includes(mime)) { problems.push(f.name + ' is not a PDF, JPG or PNG, so it was not added.'); continue; }
+          if (f.size > 10 * 1048576) { problems.push(f.name + ' is bigger than 10 MB, so it was not added.'); continue; }
+          if (extras.length >= 10) { problems.push('You can add up to 10 files.'); break; }
+          extras.push({ upName: f.name, mime_type: mime, bytes: new Uint8Array(await f.arrayBuffer()) });
+        }
+        renderExtras(); say(problems.join(' '), 'err');
+      }
       form.mode.value = mem.mode === 'attach' ? 'attach' : 'asis';
 
       function renderList() {
         if (docs === null) { list.innerHTML = '<p class="dv-email-note">Loading your documents…</p>'; return; }
         if (docs === false) { list.innerHTML = '<p class="dv-email-note">Could not load your documents. Check your connection and try again.</p>'; return; }
-        if (!docs.length) { list.innerHTML = '<p class="dv-email-note">You haven’t uploaded any company documents yet. <a class="dv-linkbtn" href="dashboard.html#profile" target="_blank" rel="noopener">Upload them in your Company profile</a>, then come back.</p>'; return; }
+        if (!docs.length) { list.innerHTML = '<p class="dv-email-note">You haven’t saved any company documents in your profile yet. You can upload one below, or <a class="dv-linkbtn" href="dashboard.html#profile" target="_blank" rel="noopener">add them to your Company profile</a>.</p>'; return; }
         const keep = new Set(Array.isArray(mem.ids) ? mem.ids : []);
         list.innerHTML = '<button type="button" class="dv-linkbtn dv-dl-all" data-d="all">Select all</button>' + sortDocs(docs).map((d) => {
           const dl = daysLeft(d.expires_on);
@@ -1479,16 +1499,19 @@
       }
       function sync() {
         const attach = form.mode.value === 'attach';
-        list.hidden = !attach; go.textContent = attach ? 'Download merged PDF' : 'Download PDF'; say('');
+        list.hidden = !attach; up.hidden = !attach; go.textContent = attach ? 'Download merged PDF' : 'Download PDF'; say('');
       }
-      form.addEventListener('change', sync);
+      form.addEventListener('change', (e) => { if (e.target === fileIn) return; sync(); });
       dlg.addEventListener('click', (e) => {
         if (e.target === dlg || e.target.closest('[data-d=cancel]')) { dlg.remove(); return; }
+        if (e.target.closest('[data-d=upload]')) { fileIn.click(); return; }
+        const rm = e.target.closest('[data-d=rm-extra]'); if (rm) { extras.splice(+rm.dataset.i, 1); renderExtras(); return; }
         if (e.target.closest('[data-d=all]')) {
           const boxes = list.querySelectorAll('input[type=checkbox]'); const all = [...boxes].every((b) => b.checked);
           boxes.forEach((b) => { b.checked = !all; });
         }
       });
+      fileIn.addEventListener('change', async () => { const picked = [...fileIn.files]; fileIn.value = ''; if (picked.length) await addFiles(picked); });
       renderList(); sync();
       MWAuth.api('/api/account/company-docs').then((r) => { docs = r.items || []; }).catch(() => { docs = false; }).then(renderList);
 
@@ -1504,14 +1527,14 @@
             try { localStorage.setItem(memKey, JSON.stringify({ mode: 'asis', ids: mem.ids || [] })); } catch (_) {}
             dlg.remove(); if (global.MWBilling) MWBilling.celebrate(); return;
           }
-          if (!docs || !docs.length) { say(docs === null ? 'Still loading your documents…' : 'Upload your company documents first, or choose “Download as is”.', 'err'); return; }
+          if (docs === null) { say('Still loading your documents…', 'err'); return; }
           const ids = [...list.querySelectorAll('input[type=checkbox]:checked')].map((b) => b.value);
-          const chosen = sortDocs(docs).filter((d) => ids.includes(d.id));
-          if (!chosen.length) { say('Tick at least one document to attach.', 'err'); return; }
+          const chosen = sortDocs(docs || []).filter((d) => ids.includes(d.id));
+          if (!chosen.length && !extras.length) { say('Tick a document or upload one to attach.', 'err'); return; }
           const expired = chosen.filter((d) => { const n = daysLeft(d.expires_on); return n != null && n < 0; });
           if (expired.length && !confirm(expired.map(docName).join(', ') + (expired.length > 1 ? ' are' : ' is') + ' past the expiry date you set. Attach anyway?')) return;
           go.textContent = 'Merging…';
-          const out = await buildMergedPdf(chosen, (i, n, name) => say('Adding ' + name + ' (' + i + ' of ' + n + ')…'));
+          const out = await buildMergedPdf(chosen, (i, n, name) => say('Adding ' + name + ' (' + i + ' of ' + n + ')…'), extras);
           download(out, slug(o.title) + '-with-documents.pdf');
           try { localStorage.setItem(memKey, JSON.stringify({ mode: 'attach', ids })); } catch (_) {}
           dlg.remove(); if (global.MWBilling) MWBilling.celebrate();

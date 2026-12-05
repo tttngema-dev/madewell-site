@@ -111,6 +111,20 @@ try {
   check('state: saving shows while the request is in flight', await waitState(page, 'saving', 4000));
   check('state: ends saved', await waitState(page, 'saved', 8000)); put.mode = 'ok';
 
+  // ---------- download: upload a document just before downloading
+  await page.click('[data-act=download]'); await page.waitForSelector('.dv-dldlg');
+  await page.check('input[name=mode][value=attach]');
+  check('download: upload button shows when attaching', await page.locator('.dv-dl-up').isVisible());
+  const attachPdf = pdfBytes;
+  await page.setInputFiles('.dv-dl-file', [{ name: 'my-letter.pdf', mimeType: 'application/pdf', buffer: attachPdf }, { name: 'bad.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') }]);
+  await page.waitForSelector('.dv-dl-extra li');
+  check('download: uploaded file is listed, a wrong type is refused', (await page.locator('.dv-dl-extra li').count()) === 1 && /not a PDF, JPG or PNG/.test(await page.textContent('.dv-dldlg .dv-email-msg')));
+  page.on('dialog', (d) => d.accept());
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('.dv-dldlg [type=submit]')]);
+  const merged = await PDFLib.PDFDocument.load(require('fs').readFileSync(await dl.path()));
+  check('download: merged PDF = the document (2 pages) + the uploaded file (2 pages)', merged.getPageCount() === 4, String(merged.getPageCount()));
+  check('download: file name says with-documents', /with-documents\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+
   // ---------- review
   await page.click('[data-act=review]'); await page.waitForSelector('.dv-review');
   const rtxt = await page.textContent('.dv-review');
