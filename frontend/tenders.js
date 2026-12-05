@@ -259,7 +259,6 @@
   // ------------------------------------------------------------------ saving a tender
   const savePayload = (t) => ({
     ocid: t.ocid, title: t.title, buyer: t.buyer, closing_date: t.closingDate, status: 'watching', province: t.province || undefined, ref_no: t.id && t.id !== t.ocid ? t.id : undefined,
-    checklist: store.get('mw:check:' + t.ocid, undefined),
     documents: (t.documents || []).map((d) => ({ id: d.id, title: d.title, url: d.url, format: d.format, datePublished: d.datePublished })),
   });
   async function saveTender(t) {
@@ -279,13 +278,6 @@
       savedMap = new Map((r.items || []).map((i) => [i.ocid, i]));
       document.querySelectorAll('.card-save').forEach((b) => { if (savedMap.has(b.dataset.save)) { b.textContent = 'Saved ✓'; b.setAttribute('aria-pressed', 'true'); } });
     } catch (_) { /* browsing still works */ }
-  }
-
-  // ------------------------------------------------------------------ recently viewed (this device)
-  function rememberViewed(t) {
-    const list = store.get('mw:recent', []).filter((x) => x.ocid !== t.ocid);
-    list.unshift({ ocid: t.ocid, title: t.title, buyer: t.buyer, closingDate: t.closingDate, at: Date.now() });
-    store.set('mw:recent', list.slice(0, 20));
   }
 
   // ------------------------------------------------------------------ one tender (the side panel)
@@ -309,7 +301,7 @@
     currentOcid = t.ocid; currentItem = t; tab = 'details';
     if (o.push) { detailPushed = true; pushOrReplace(true); } else { detailPushed = false; }
     showPanel(); renderDetail(t); focusPanel();
-    rememberViewed(t); track('tender_opened', { source: o.source || 'search' });
+    track('tender_opened', { source: o.source || 'search' });
     // a card's copy of the tender is complete, so nothing more to fetch
     return token;
   }
@@ -337,7 +329,7 @@
       await sleep(Math.min(2500 + i * 2000, 9000));
     }
     if (token !== detailToken) return;
-    if (result && result.item) { currentItem = result.item; renderDetail(result.item); focusPanel(); rememberViewed(result.item); track('tender_opened', { source: o.source || 'link' }); return; }
+    if (result && result.item) { currentItem = result.item; renderDetail(result.item); focusPanel(); track('tender_opened', { source: o.source || 'link' }); return; }
     if (result && result.gone) {
       panelBody('<h2 id="detail-title">This tender is no longer available</h2><p class="d-buyer">It may have been withdrawn or removed. You can still search for similar tenders.</p><div class="actions"><button type="button" class="btn" id="detail-browse">Browse open tenders</button></div>');
       $('#detail-browse').addEventListener('click', () => closeDetail()); focusPanel(); return;
@@ -400,48 +392,6 @@
       }).join('') + '</ul>';
   }
 
-  // ---- preparation checklist: a personal planning aid, saved to the account when the tender is saved
-  const CHECKS = [
-    ['read', 'Read the full tender notice and scope of work'],
-    ['briefing', 'Briefing session: attend it, or confirm there is none'],
-    ['docs', 'Download the official bid documents'],
-    ['compliance', 'Check my compliance documents are valid (tax, B-BBEE, CSD)'],
-    ['supporting', 'Gather the supporting documents the bid asks for'],
-    ['forms', 'Complete and sign every bid form'],
-    ['final', 'Do a final check against the official requirements'],
-    ['submit', 'Submit before the closing time'],
-  ];
-  let checks = {}, checkMsg = '', checkTimer = null;
-  function loadChecks(t) {
-    const local = store.get('mw:check:' + t.ocid, {});
-    const row = savedMap.get(t.ocid);
-    checks = Object.assign({}, local, row && row.checklist && typeof row.checklist === 'object' ? row.checklist : {});
-    checkMsg = savedMap.has(t.ocid) ? 'Saved to your account' : 'Saved on this device. Save the tender to keep it in your account.';
-  }
-  function renderChecklistTab(t) {
-    const done = CHECKS.filter(([k]) => checks[k]).length;
-    return '<p class="fine">A simple list to help you prepare. Ticking items does not mean your bid meets the buyer’s requirements. Only the official tender documents decide that.</p>' +
-      '<p class="check-progress" id="check-progress">' + done + ' of ' + CHECKS.length + ' done</p>' +
-      '<ul class="checklist">' + CHECKS.map(([k, label]) => '<li><label><input type="checkbox" data-check="' + k + '" ' + (checks[k] ? 'checked' : '') + ' /> <span>' + esc(label) + '</span></label></li>').join('') + '</ul>' +
-      '<p class="fine" id="check-msg" role="status">' + esc(checkMsg) + '</p>';
-  }
-  function bindChecklist(t) {
-    $('#tab-panel').querySelectorAll('[data-check]').forEach((cb) => cb.addEventListener('change', () => {
-      checks[cb.dataset.check] = cb.checked;
-      store.set('mw:check:' + t.ocid, checks);
-      const done = CHECKS.filter(([k]) => checks[k]).length; $('#check-progress').textContent = done + ' of ' + CHECKS.length + ' done';
-      const row = savedMap.get(t.ocid);
-      if (!signedIn || !row) { setCheckMsg('Saved on this device. ' + (signedIn ? 'Save the tender to keep it in your account.' : 'Sign in and save the tender to keep it in your account.')); return; }
-      setCheckMsg('Saving…');
-      clearTimeout(checkTimer);
-      checkTimer = setTimeout(async () => {
-        try { const r = await MWAuth.api('/api/account/saved/' + row.id, { method: 'PATCH', body: JSON.stringify({ checklist: checks }) }); if (r.item) savedMap.set(t.ocid, r.item); setCheckMsg('Saved to your account'); }
-        catch (err) { setCheckMsg('Not saved to your account (' + (err.message || 'try again') + '). It is kept on this device.'); }
-      }, 600);
-    }));
-  }
-  function setCheckMsg(m) { checkMsg = m; const el = $('#check-msg'); if (el) el.textContent = m; }
-
   async function openPreview(t, idx) {
     const d = (t.documents || [])[idx];
     if (!d || !window.MWDocViewer) return;
@@ -460,6 +410,14 @@
     });
   }
 
+  // Source tab: says where the tender comes from, as plain text. No outbound link on purpose.
+  function renderSourceTab(t) {
+    return '<h3 class="d-h first">Where this tender comes from</h3><div class="d-grid">' +
+      field('Source', 'National Treasury eTenders (OCDS open data)') +
+      field('Reference', esc(t.id || t.ocid || '')) + '</div>' +
+      '<p class="fine official-note">Tender details can change. Always confirm the closing time and the official bid documents before you submit.</p>';
+  }
+
   function renderTab(t, name) {
     tab = name;
     document.querySelectorAll('#detail .tab').forEach((el) => {
@@ -468,9 +426,8 @@
     });
     const panel = $('#tab-panel');
     panel.setAttribute('aria-labelledby', 'tab-' + name);
-    panel.innerHTML = name === 'documents' ? renderDocsTab(t) : name === 'prepare' ? renderChecklistTab(t) : renderDetailsTab(t);
+    panel.innerHTML = name === 'documents' ? renderDocsTab(t) : name === 'source' ? renderSourceTab(t) : renderDetailsTab(t);
     if (name === 'details') panel.querySelectorAll('[data-goto]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); renderTab(t, a.dataset.goto); }));
-    if (name === 'prepare') bindChecklist(t);
     if (name === 'documents') {
       panel.querySelectorAll('button.doc-open').forEach((b) => b.addEventListener('click', () => openPreview(t, +b.dataset.doc)));
       panel.querySelectorAll('a.doc-open[data-dl]').forEach((a) => a.addEventListener('click', async (e) => {
@@ -483,7 +440,6 @@
   }
 
   function renderDetail(t) {
-    loadChecks(t);
     const nDocs = (t.documents || []).length, open = t.status !== 'closed';
     panelBody(
       '<p class="eyebrow ref-line">' + esc(t.id && t.id !== t.ocid ? t.id : '') + '</p>' +
@@ -493,7 +449,7 @@
       '<div class="tabs" role="tablist" aria-label="Tender sections">' +
       '<button type="button" class="tab on" role="tab" id="tab-details" data-tab="details" aria-selected="true" aria-controls="tab-panel">Details</button>' +
       '<button type="button" class="tab" role="tab" id="tab-documents" data-tab="documents" aria-selected="false" tabindex="-1" aria-controls="tab-panel">Documents' + (nDocs ? ' <span class="count">' + nDocs + '</span>' : '') + '</button>' +
-      '<button type="button" class="tab" role="tab" id="tab-prepare" data-tab="prepare" aria-selected="false" tabindex="-1" aria-controls="tab-panel">Prepare</button>' +
+      '<button type="button" class="tab" role="tab" id="tab-source" data-tab="source" aria-selected="false" tabindex="-1" aria-controls="tab-panel">Source</button>' +
       '</div>' +
       '<div id="tab-panel" class="tab-panel" role="tabpanel" tabindex="0"></div>' +
       '<div class="actions save-row"><button type="button" class="btn ghost" id="btn-save">Save to dashboard</button></div>');
@@ -526,7 +482,6 @@
       try {
         await saveTender(t); saveBtn.textContent = 'Saved ✓'; toast('Saved to your dashboard');
         document.querySelectorAll('.card-save[data-save="' + CSS.escape(t.ocid) + '"]').forEach((b) => { b.textContent = 'Saved ✓'; b.setAttribute('aria-pressed', 'true'); });
-        if (tab === 'prepare') { loadChecks(t); renderTab(t, 'prepare'); }
       } catch (err) { saveBtn.disabled = false; saveBtn.textContent = 'Save to dashboard'; toast(err.message || 'Could not save. Please try again.', true); }
     });
   }

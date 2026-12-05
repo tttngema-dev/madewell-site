@@ -110,7 +110,10 @@ try {
     check('email link: retried instead of giving up (server said 503 twice)', ctl.detailCalls >= 3, 'calls=' + ctl.detailCalls);
     check('email link: tender number visible in the panel', /REF\/2026003/.test(await page.textContent('#detail')), '');
     check('email link: tracking parameter removed from the address, tender kept', /ocid=ocds-9t57fa-1003/.test(page.url()) && !/from=alert/.test(page.url()), page.url());
-    check('email link: no Source tab and no source wording', (await page.locator('#detail .tab[data-tab="source"]').count()) === 0 && !/eTenders|OCDS|Licence|PDDL/i.test(await page.textContent('#detail')));
+    await page.click('#tab-source');
+    check('email link: Source tab names the source as plain text', /National Treasury eTenders/.test(await page.textContent('#tab-panel')));
+    check('email link: Source tab has no outbound link', (await page.locator('#tab-panel a').count()) === 0);
+    check('email link: no Prepare tab', (await page.locator('#tab-prepare').count()) === 0);
     check('email link: the list is still loaded behind it', (await cards(page).count()) > 0);
     check('email link: focus moved into the panel', await page.evaluate(() => document.getElementById('detail').contains(document.activeElement)));
     await page.keyboard.press('Escape');
@@ -135,18 +138,14 @@ try {
     check('card: URL now names the tender', /ocid=/.test(page.url()), page.url());
     await page.focus('#tab-details'); await page.keyboard.press('ArrowRight');
     check('tabs: arrow key moves to Documents', (await page.getAttribute('#tab-documents', 'aria-selected')) === 'true');
-    await page.keyboard.press('ArrowRight'); await page.waitForSelector('.checklist');
-    await page.check('[data-check="read"]');
-    check('checklist: tick is remembered on this device', await page.evaluate(() => (JSON.parse(localStorage.getItem('mw:check:' + new URLSearchParams(location.search).get('ocid')) || {}).read === true)));
-    check('checklist: signed out = honest message', /on this device/.test(await page.textContent('#check-msg')));
-    check('checklist: says it does not guarantee compliance', /does not mean your bid meets/.test(await page.textContent('#tab-panel')));
+    await page.keyboard.press('ArrowRight'); await page.waitForSelector('#tab-source[aria-selected="true"]');
+    check('source: card tab shows source name without a link', /National Treasury eTenders/.test(await page.textContent('#tab-panel')) && (await page.locator('#tab-panel a').count()) === 0);
     await page.goBack(); await page.waitForSelector('#detail', { state: 'hidden' });
     check('back button closes the tender panel', !/ocid=/.test(page.url()));
-    const recent = await page.evaluate(() => JSON.parse(localStorage.getItem('mw:recent') || '[]'));
-    check('recently viewed is recorded', recent.length === 1 && !!recent[0].title);
+    check('nothing is stored as recently viewed', await page.evaluate(() => localStorage.getItem('mw:recent') === null));
     await page.close(); }
 
-  // 9. signed in: save from a card, checklist saves to the account
+  // 9. signed in: save from a card
   { await ctlSet({ reset: true });
     const { page } = await newPage({ signedIn: true });
     await page.goto(base + '/tenders'); await waitCards(page);
@@ -154,10 +153,6 @@ try {
     await page.waitForFunction(() => /Saved/.test(document.querySelector('.card-save').textContent));
     check('save: card Save posts once and shows Saved', ctl.saved.length === 1 || (await (await fetch(base + '/__state')).json()).saved.length === 1);
     await cards(page).first().locator('a.card-link').click(); await page.waitForSelector('#detail .tab');
-    await page.click('#tab-prepare'); await page.check('[data-check="docs"]');
-    await page.waitForFunction(() => /Saved to your account/.test(document.getElementById('check-msg').textContent), null, { timeout: 4000 });
-    const st = await (await fetch(base + '/__state')).json();
-    check('checklist: signed-in tick is PATCHed to the saved tender', st.patches.length >= 1 && st.patches[0].checklist.docs === true, JSON.stringify(st.patches));
     await page.close(); }
 
   // 10. network failure -> clear error with retry

@@ -1,4 +1,4 @@
-/* Tenders page v21: search, filters, chips, states, checklist. Uses the existing Made Well colours and fonts. */
+/* Tenders page v21: search, filters, chips, states. Uses the existing Made Well colours and fonts. */
 .skip-link { position: absolute; left: -999px; top: 0; background: var(--gold); color: #1d1d1d; padding: .6rem 1rem; z-index: 300; font-weight: 700; border-radius: 0 0 8px 0; }
 .skip-link:focus { left: 0; }
 .linkish { background: none; border: 0; padding: .35rem .1rem; color: var(--bulb); font: 600 .92rem var(--sans); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; min-height: 2rem; }
@@ -79,11 +79,6 @@ a.linkish { display: inline-flex; align-items: center; }
 .detail-panel .d-h.first { margin-top: .25rem; }
 .detail-panel .official-note { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: .9rem; }
 .detail-panel .tab-panel:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 6px; }
-.checklist { list-style: none; margin: .8rem 0; padding: 0; display: grid; gap: .15rem; }
-.checklist label { display: flex; gap: .7rem; align-items: flex-start; padding: .65rem .5rem; border-radius: 8px; cursor: pointer; min-height: 2.75rem; }
-.checklist label:hover { background: rgba(255,255,255,.05); }
-.checklist input { width: 1.3rem; height: 1.3rem; margin-top: .1rem; accent-color: var(--gold); flex: none; }
-.check-progress { font-weight: 700; color: var(--bulb); margin: .75rem 0 0; }
 
 /* accessibility */
 :focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px; }

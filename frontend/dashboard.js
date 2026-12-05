@@ -297,7 +297,6 @@
               <button type="button" class="linkish" data-share="${item.id}">Share</button>
               <button type="button" class="linkish" data-remove="${item.id}">Remove</button>
             </div>
-            <details class="tcard-notes"><summary>Notes${item.notes ? ' ✎' : ''}</summary><label class="sr-only" for="n-${item.id}">Your private notes on this tender</label><textarea id="n-${item.id}" data-notes="${item.id}" rows="3" maxlength="4000" placeholder="Private notes: who to call, what is missing, prices…">${esc(item.notes || '')}</textarea><span class="notes-msg fine" role="status"></span></details>
             <div class="saved-docs" data-docs-for="${esc(item.ocid)}" hidden></div>
           </div>`;
         listEl.appendChild(el);
@@ -326,13 +325,6 @@
       });
       listEl.querySelectorAll('[data-remove]').forEach((btn) => {
         btn.addEventListener('click', () => removeWithUndo(btn.dataset.remove, btn.closest('.tcard')));
-      });
-      listEl.querySelectorAll('[data-notes]').forEach((ta) => {
-        ta.addEventListener('change', async () => {
-          const msg = ta.parentElement.querySelector('.notes-msg');
-          try { await MWAuth.api(`/api/account/saved/${ta.dataset.notes}`, { method: 'PATCH', body: JSON.stringify({ notes: ta.value }) }); const it = items.find((i) => String(i.id) === ta.dataset.notes); if (it) it.notes = ta.value; msg.textContent = 'Saved'; }
-          catch (e) { msg.textContent = 'Not saved: ' + (e.message || 'try again'); }
-        });
       });
       renderDeadlines(items);
     } catch (err) {

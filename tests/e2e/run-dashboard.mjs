@@ -40,11 +40,7 @@ try {
   await page.selectOption('#saved-sort', 'title');
   check('saved: sort by title', /Alpha/.test(await page.locator('#saved-list .tcard').first().textContent()));
 
-  // notes
-  await page.locator('#saved-list .tcard').first().locator('summary').click();
-  await page.locator('textarea[data-notes]').first().fill('Call Thabo on Monday'); await page.locator('textarea[data-notes]').first().blur();
-  await page.waitForTimeout(400);
-  check('notes: saved with PATCH', ctl.patches.some((b) => b.notes === 'Call Thabo on Monday'), JSON.stringify(ctl.patches));
+  check('removed: no notes box on saved cards', (await page.locator('textarea[data-notes], .tcard-notes').count()) === 0);
 
   // undo removal
   const first = page.locator('#saved-list .tcard').first();
@@ -57,17 +53,11 @@ try {
   await page.locator('#saved-list .tcard').first().locator('[data-remove]').click(); await page.waitForTimeout(8800);
   check('remove: really deleted after 8 s without undo', ctl.deleted.length === 1, JSON.stringify(ctl.deleted));
 
-  // workspace
-  const ws = await page.textContent('#workspace');
-  check('workspace: continue filling in the edited PDF', /SBD 4 declaration/.test(ws));
-  check('workspace: recently viewed from this device', /Viewed tender ten/.test(ws));
-  check('workspace: attention shows Past Due payment', /payment did not go through/i.test(await page.textContent('#ws-actions')));
-  check('workspace: attention shows expiring certificate', /B-BBEE certificate expires in 10 days/.test(await page.textContent('#ws-actions')));
-  check('workspace: attention shows new matches (not previously emailed)', /5 new tenders match/.test(await page.textContent('#ws-actions')));
+  check('removed: no workspace cards (continue / attention / recently viewed)', (await page.locator('#workspace, #ws-continue, #ws-actions, #ws-viewed').count()) === 0 && !/Continue where you left off|Needs your attention|Recently viewed/.test(await page.textContent('main')));
   check('plan card: Past Due is stated with a Manage button', /Past Due/.test(await page.textContent('#plan-card')) && (await page.locator('#plan-card [data-a=manage]').count()) === 1);
 
   // notifications
-  check('notifications: unread count on the bell', (await page.textContent('#notif-n')).trim() === '2');
+  check('notifications: bell icon (svg) with unread count', (await page.textContent('#notif-n')).trim() === '2' && (await page.locator('#notif-btn svg').count()) === 1);
   await page.click('#notif-btn');
   check('notifications: panel lists items and has focus inside', (await page.locator('#np-list li').count()) === 2 && (await page.evaluate(() => document.getElementById('notif-panel').contains(document.activeElement))));
   await page.click('#np-readall'); await page.waitForTimeout(400);
