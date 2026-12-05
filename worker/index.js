@@ -147,7 +147,7 @@ export function renderTender(t) {
       ${docs ? `<h2>Documents in this tender</h2><ul>${docs}</ul><p>You can preview these documents on Made Well. <a href="${deep}">Open the tender</a>.</p>` : ''}
       <h2>Get ready to bid</h2>
       <ul><li><a href="/tender-documents-checklist-south-africa">Tender documents checklist</a></li><li><a href="/how-to-register-on-the-csd-south-africa">How to register on the CSD</a></li><li><a href="/preference-points-80-20-90-10-explained">Preference points explained</a></li>${provSlug ? `<li><a href="${provSlug}">More tenders in ${esc(t.province)}</a></li>` : ''}</ul>
-      <p class="fine">Tender details come from official public sources and may change. Always confirm the closing time and the official bid documents before you submit a bid.</p>
+      <p class="fine">Tender details can change. Always confirm the closing time and the official bid documents before you submit a bid.</p>
     </div></section>
   </article></main>`;
   const head = `<meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
