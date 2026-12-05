@@ -71,7 +71,9 @@
     if (!s || s.length <= n) return s;
     return s.slice(0, n).replace(/\s+\S*$/, '') + '…';
   }
-  const tenderHref = (ocid) => 'tenders.html?ocid=' + encodeURIComponent(ocid);
+  // Cards link to the tender's own readable page (/tender/<title>--<id>) so search engines can follow them. A normal click still opens the side panel.
+  const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, ''); // same as slugify() in worker/index.js
+  const cardHref = (t) => '/tender/' + (slug(t.title) || 'tender') + '--' + encodeURIComponent(t.ocid);
 
   // ------------------------------------------------------------------ the address bar
   function urlFor(state, ocid) {
@@ -101,7 +103,6 @@
     $('#f-cidb').value = st.cidb; $('#f-docs').checked = !!st.hasDocs; $('#f-exact').checked = !!st.exact;
     const advActive = ['closing', 'published', 'briefing', 'buyer', 'method', 'minValue', 'maxValue', 'cidb', 'hasDocs', 'exact'].some((k) => st[k]);
     if (advActive) setAdv(true);
-    $('#alert-link').href = 'dashboard.html?' + new URLSearchParams(Object.fromEntries(['q', 'province', 'category'].filter((k) => st[k]).map((k) => [k === 'q' ? 'alertq' : 'alert' + k, st[k]]))).toString() + '#alerts';
   }
   function setAdv(open) {
     $('#adv').hidden = !open;
@@ -140,7 +141,8 @@
     const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, 40000);
     const results = $('#results'), meta = $('#meta');
     results.setAttribute('aria-busy', 'true');
-    if (!items.length) results.innerHTML = skeleton();
+    if (results.hasAttribute('data-ssr')) { /* the page arrived with a ready-made list: keep it on screen until the live one is ready */ }
+    else if (!items.length) results.innerHTML = skeleton();
     else results.classList.add('is-loading');
     meta.textContent = 'Searching…';
     const params = S.toApi(st); params.set('pageSize', String(PAGE_SIZE));
@@ -208,7 +210,7 @@
       const c = $('#empty-clear'); if (c) c.addEventListener('click', () => $('#clear-all').click());
       return;
     }
-    results.innerHTML = '';
+    results.innerHTML = ''; results.removeAttribute('data-ssr');
     items.forEach((t) => results.appendChild(cardFor(t)));
   }
 
@@ -227,7 +229,7 @@
     el.innerHTML = stamp +
       '<div class="buyer-head"><span class="buyer-name">' + esc(t.buyer || 'Buyer not listed') + '</span>' + statusBadge + '</div>' +
       '<div class="card-body">' +
-      '<h3><a class="card-link" href="' + esc(tenderHref(t.ocid)) + '">' + esc(t.title) + '</a></h3>' +
+      '<h3><a class="card-link" href="' + esc(cardHref(t)) + '">' + esc(t.title) + '</a></h3>' +
       (desc ? '<p class="card-desc">' + esc(desc) + '</p>' : '') +
       '<div class="chips">' + chips.join('') + '</div>' +
       '<div class="meta-line"><span class="closing ' + cls + '"><strong>' + esc(closingLabel(t.closingDate, t.status)) + '</strong>' + (t.closingDate ? ' · ' + esc(formatDate(t.closingDate)) : '') + '</span>' +
@@ -612,28 +614,6 @@
   $('#prev').addEventListener('click', () => { if (st.page > 1) { st = S.clone(Object.assign({}, st, { page: st.page - 1 })); pushOrReplace(true); load(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
   $('#next').addEventListener('click', () => { if (st.page < Math.ceil(total / PAGE_SIZE)) { st = S.clone(Object.assign({}, st, { page: st.page + 1 })); pushOrReplace(true); load(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
 
-  // ------------------------------------------------------------------ saved searches (kept on this device)
-  const savedSearches = () => store.get('mw:saved-searches', []);
-  function renderSaved() {
-    const list = savedSearches(), box = $('#saved-searches'), tog = $('#saved-toggle');
-    tog.hidden = !list.length; $('#saved-count').textContent = list.length ? '(' + list.length + ')' : '';
-    if (!list.length) { box.hidden = true; return; }
-    box.innerHTML = '<p class="fine">Saved on this device only.</p><ul>' + list.map((s) => '<li><a href="tenders.html?' + esc(s.params) + '" data-open-saved="' + esc(s.id) + '">' + esc(s.name) + '</a><button type="button" class="linkish" data-del-saved="' + esc(s.id) + '" aria-label="Delete saved search ' + esc(s.name) + '">Delete</button></li>').join('') + '</ul>';
-    box.querySelectorAll('[data-open-saved]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const s = list.find((x) => x.id === a.dataset.openSaved); if (s) { st = S.fromParams('?' + s.params); pushOrReplace(true); syncControls(); renderChips(); load(); } }));
-    box.querySelectorAll('[data-del-saved]').forEach((b) => b.addEventListener('click', () => { store.set('mw:saved-searches', savedSearches().filter((x) => x.id !== b.dataset.delSaved)); renderSaved(); toast('Saved search deleted'); }));
-  }
-  $('#saved-toggle').addEventListener('click', () => { const box = $('#saved-searches'); box.hidden = !box.hidden; $('#saved-toggle').setAttribute('aria-expanded', String(!box.hidden)); });
-  $('#save-search').addEventListener('click', () => {
-    const params = S.toParams(Object.assign({}, st, { page: 1 })).toString();
-    if (!params) { toast('Type a search or choose a filter first.', true); return; }
-    const list = savedSearches();
-    if (list.some((s) => s.params === params)) { toast('You already saved this search.'); return; }
-    if (list.length >= 10) { toast('You can keep 10 saved searches. Delete one first.', true); return; }
-    const name = S.chips(st).filter((c) => c.key !== 'sort').map((c) => c.label.replace(/^Search: /, '')).join(', ').slice(0, 60) || 'My search';
-    list.unshift({ id: Math.random().toString(36).slice(2, 9), name, params, at: Date.now() });
-    store.set('mw:saved-searches', list); renderSaved(); toast('Search saved on this device');
-  });
-
   // ------------------------------------------------------------------ back / forward
   window.addEventListener('popstate', () => {
     st = S.fromParams(location.search);
@@ -652,7 +632,7 @@
   const fromAlert = first.get('from') === 'alert';
   if (first.get('from')) { if (fromAlert) track('alert_email_click'); first.delete('from'); try { history.replaceState({ mw: 1 }, '', location.pathname + (first.toString() ? '?' + first : '')); } catch (_) {} }
   if (window.MWAuth) MWAuth.hydrateNav();
-  syncControls(); renderChips(); renderSaved();
+  syncControls(); renderChips();
   load();
   loadSaved();
   if (deepOcid && /^[A-Za-z0-9._:-]{3,120}$/.test(deepOcid)) openByOcid(deepOcid, { push: false, source: fromAlert ? 'email' : 'link' });

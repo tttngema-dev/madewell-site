@@ -155,6 +155,24 @@ try {
     await cards(page).first().locator('a.card-link').click(); await page.waitForSelector('#detail .tab');
     await page.close(); }
 
+  // 11b. crawler-readable list: the plain page arrives with real tender cards in its HTML; the live list replaces them without a loading flash
+  { await ctlSet({ reset: true, ssr: true, delays: { '': 700 } });
+    const raw = await (await fetch(base + '/tenders')).text();
+    check('crawlers: raw HTML of /tenders already holds titles, buyers and closing dates', /class="card-link" href="\/tender\/[^"]+--ocds/.test(raw) && /buyer-name/.test(raw) && /Closes|Closed/.test(raw) && !/Loading tenders/.test(raw));
+    const { page } = await newPage();
+    await page.goto(base + '/tenders', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#results .tender-card');
+    const sawSkeleton = await page.evaluate(() => new Promise((r) => { let seen = false; const end = Date.now() + 1200; const tick = () => { if (document.querySelector('#results .skeleton, #results .loading')) seen = true; if (Date.now() < end) requestAnimationFrame(tick); else r(seen); }; tick(); }));
+    check('ready-made list: no loading skeleton replaces it while the live list loads', !sawSkeleton);
+    await page.waitForFunction(() => !document.getElementById('results').hasAttribute('data-ssr') && document.querySelector('#results .card-save'), null, { timeout: 8000 });
+    check('live list takes over (cards now have Save buttons)', (await page.locator('#results .card-save').count()) > 0);
+    const href = await page.getAttribute('#results .card-link', 'href');
+    check('card link points at the readable tender page', /^\/tender\/.+--ocds/.test(href), href);
+    await page.locator('#results a.card-link').first().click(); await page.waitForSelector('#detail:not([hidden]) .tab');
+    check('normal click still opens the side panel (not a page change)', /\/tenders/.test(new URL(page.url()).pathname) && /ocid=/.test(page.url()), page.url());
+    await ctlSet({ reset: true });
+    await page.close(); }
+
   // 10. network failure -> clear error with retry
   { await ctlSet({ reset: true });
     const { page } = await newPage();

@@ -5,7 +5,8 @@
  * This Worker only runs for these paths (see "run_worker_first" in wrangler.jsonc):
  *   /sitemap.xml   -> sitemap: all important pages + every open tender
  *   /tender/*      -> a real, shareable, Google-readable page for each tender
- *   /tenders       -> normal tenders page; when opened with ?ocid=... it adds the tender's title to link previews (WhatsApp, Facebook)
+ *   /tenders       -> normal tenders page; the plain page also carries the first 20 tenders as real HTML (for crawlers); with ?ocid=... it adds the tender's title to link previews (WhatsApp, Facebook)
+ *   /tenders-in-*, /*-tenders-south-africa -> the same pages with their "latest open tenders" list written into the HTML
  * Everything else is passed to the static files untouched.
  */
 import { STATIC_URLS, LASTMOD } from './static-urls.js';
@@ -191,10 +192,76 @@ async function handleTender(request, url, env) {
   return new Response(request.method === 'HEAD' ? null : res.text, { status: 200, headers: htmlHeaders({ 'Cache-Control': 'public, max-age=600', 'X-Tender-Source': res.from }) });
 }
 
+// ---------------------------------------------------------------- plain-HTML tender lists (so search engines and AI crawlers can read them)
+// The page's own scripts still load the live, filterable list and replace this. Nobody has to wait for it: a saved copy is used at once and refreshed in the background.
+const LIST_FRESH_S = 600;
+const closesLabelFor = (t) => {
+  if (t.status === 'closed') return 'Closed';
+  if (!t.closingDate) return 'No closing date listed';
+  const n = daysLeft(t.closingDate);
+  return n <= 0 ? 'Closes today' : n === 1 ? 'Closes tomorrow' : `Closes in ${n} days`;
+};
+export function listingCard(t) {
+  const closed = t.status === 'closed';
+  const chips = [];
+  if (t.province) chips.push(`<span class="badge prov">${esc(t.province)}</span>`);
+  if (t.category) chips.push(`<span class="badge cat">${esc(t.category)}</span>`);
+  chips.push(t.documentCount ? `<span class="badge docs">${t.documentCount} document${t.documentCount === 1 ? '' : 's'}</span>` : '<span class="badge nodocs">No documents listed</span>');
+  const desc = truncate(t.description, 170);
+  return `<article class="tender-card${closed ? ' is-closed' : ''}"><div class="buyer-head"><span class="buyer-name">${esc(t.buyer || 'Buyer not listed')}</span><span class="badge ${closed ? 'closed' : 'open'}">${closed ? 'Closed' : 'Open'}</span></div>` +
+    `<div class="card-body"><h3><a class="card-link" href="${esc(tenderPath(t))}">${esc(t.title)}</a></h3>${desc ? `<p class="card-desc">${esc(desc)}</p>` : ''}<div class="chips">${chips.join('')}</div>` +
+    `<div class="meta-line"><span class="closing"><strong>${esc(closesLabelFor(t))}</strong>${t.closingDate ? ' · ' + esc(fmtDate(t.closingDate)) : ''}</span><span class="ref">Ref: ${esc(t.id || t.ocid)}</span></div></div></article>`;
+}
+export function listingPreview(t) { // the small "latest tenders" rows on province and category pages (same markup as frontend/seo-list.js)
+  return `<a class="t-prev" href="${esc(tenderPath(t))}"><strong>${esc(t.title || t.ocid)}</strong><span>${esc(t.buyer || 'Buyer not listed')}${t.province ? ' · ' + esc(t.province) : ''} · ${esc(closesLabelFor(t))}</span></a>`;
+}
+// returns the parsed API answer, from the edge cache when possible. Fresh -> use. Old -> use it now and refresh behind the scenes. Nothing saved -> wait briefly once.
+async function getListing(name, apiPath, env, url, ctx) {
+  const build = async (ms) => {
+    const r = await getJson(backendFor(url, env) + apiPath, ms);
+    return r.status === 200 && r.body && r.body.ok && Array.isArray(r.body.items) && r.body.items.length ? { ok: true, type: 'application/json', text: JSON.stringify({ items: r.body.items.slice(0, 20), openCount: r.body.openCount || 0 }) } : { ok: false };
+  };
+  const fresh = await cacheGet(name + ':fresh');
+  if (fresh) return JSON.parse(await fresh.text());
+  const stale = await cacheGet(name + ':stale');
+  const refresh = async () => { const b = await build(stale ? 15000 : 2500); if (b.ok) await Promise.all([cachePut(name + ':fresh', b.text, b.type, LIST_FRESH_S), cachePut(name + ':stale', b.text, b.type, STALE_KEEP_S)]); return b; };
+  if (stale) { if (ctx && ctx.waitUntil) ctx.waitUntil(refresh().catch(() => {})); return JSON.parse(await stale.text()); }
+  const b = await refresh();
+  return b.ok ? JSON.parse(b.text) : null;
+}
+// province / category pages: the file names that carry a "latest open tenders" list
+const SEO_LIST_PAGE = /^\/(tenders-in-[a-z-]+|[a-z-]+-tenders-south-africa)(\.html)?$/;
+export async function handleSeoListPage(request, url, env, ctx) {
+  const asset = await env.ASSETS.fetch(request);
+  if (!asset.ok || !(asset.headers.get('content-type') || '').includes('text/html')) return asset;
+  const html = await asset.text();
+  const m = html.match(/<div id="live-list" data-live="([^"]*)"><\/div>/);
+  const hdrs = new Headers(asset.headers); ['content-length', 'content-encoding', 'etag'].forEach((h) => hdrs.delete(h)); // the body is rewritten, so these no longer match
+  const rebuilt = (body) => new Response(request.method === 'HEAD' ? null : body, { status: asset.status, headers: hdrs });
+  if (!m) return rebuilt(html);
+  try {
+    const params = m[1].replace(/&amp;/g, '&');
+    if (!/^[A-Za-z0-9_=&|%.,+ -]{1,300}$/.test(params)) return rebuilt(html);
+    const data = await getListing('seo:' + params, `/api/tenders?status=open&sort=newest&pageSize=10&${params}`, env, url, ctx);
+    if (!data) return rebuilt(html);
+    const open = data.openCount ? `${Number(data.openCount).toLocaleString('en-ZA')} open tender${data.openCount === 1 ? '' : 's'} right now. The latest:` : 'The latest open tenders:';
+    return rebuilt(html
+      .replace(m[0], `<div id="live-list" data-live="${m[1]}">${data.items.slice(0, 10).map(listingPreview).join('')}</div>`)
+      .replace(/(id="live-count"[^>]*>)[^<]*(<)/, `$1${open}$2`));
+  } catch { return rebuilt(html); }
+}
+
 // ---------------------------------------------------------------- /tenders?ocid=...  (link previews only; the page itself is unchanged)
-async function handleTendersPage(request, url, env) {
+async function handleTendersPage(request, url, env, ctx) {
   const asset = await env.ASSETS.fetch(request);
   const ocid = url.searchParams.get('ocid');
+  if (!ocid && !url.search && asset.ok && (asset.headers.get('content-type') || '').includes('text/html')) { // the plain search page: show the first 20 tenders in the HTML itself
+    try {
+      const data = await getListing('tenders:default', '/api/tenders?status=all&sort=recommended&page=1&pageSize=20', env, url, ctx);
+      if (data && data.items.length) return new HTMLRewriter().on('#results', { element(e) { e.setAttribute('data-ssr', '1'); e.setInnerContent(data.items.map(listingCard).join(''), { html: true }); } }).transform(asset);
+    } catch { /* fall back to the normal page */ }
+    return asset;
+  }
   if (!ocid || !/^[A-Za-z0-9._:-]{3,120}$/.test(ocid) || !asset.ok || !(asset.headers.get('content-type') || '').includes('text/html')) return asset;
   try {
     const r = await getJson(`${backendFor(url, env)}/api/tenders/${encodeURIComponent(ocid)}`, 4000);
@@ -218,13 +285,14 @@ async function handleTendersPage(request, url, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
       if (request.method === 'GET' || request.method === 'HEAD') {
         if (url.pathname === '/sitemap.xml') return await handleSitemap(url, env);
         if (url.pathname.startsWith('/tender/')) return await handleTender(request, url, env);
-        if (url.pathname === '/tenders' || url.pathname === '/tenders.html') return await handleTendersPage(request, url, env);
+        if (url.pathname === '/tenders' || url.pathname === '/tenders.html') return await handleTendersPage(request, url, env, ctx);
+        if (SEO_LIST_PAGE.test(url.pathname)) return await handleSeoListPage(request, url, env, ctx);
       }
     } catch (e) { console.error('worker error', e && e.message); }
     return env.ASSETS.fetch(request); // everything else: your normal static website

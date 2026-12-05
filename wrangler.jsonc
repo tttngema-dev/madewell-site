@@ -5,7 +5,7 @@
   "assets": {
     "directory": "./frontend",
     "binding": "ASSETS",
-    "run_worker_first": ["/sitemap.xml", "/tender/*", "/tenders", "/tenders.html"],
+    "run_worker_first": ["/sitemap.xml", "/tender/*", "/tenders", "/tenders.html", "/tenders-in-eastern-cape", "/tenders-in-free-state", "/tenders-in-gauteng", "/tenders-in-kwazulu-natal", "/tenders-in-limpopo", "/tenders-in-mpumalanga", "/tenders-in-north-west", "/tenders-in-northern-cape", "/tenders-in-western-cape", "/tenders-in-eastern-cape.html", "/tenders-in-free-state.html", "/tenders-in-gauteng.html", "/tenders-in-kwazulu-natal.html", "/tenders-in-limpopo.html", "/tenders-in-mpumalanga.html", "/tenders-in-north-west.html", "/tenders-in-northern-cape.html", "/tenders-in-western-cape.html", "/catering-tenders-south-africa", "/cleaning-tenders-south-africa", "/construction-tenders-south-africa", "/it-tenders-south-africa", "/maintenance-tenders-south-africa", "/medical-tenders-south-africa", "/security-tenders-south-africa", "/transport-tenders-south-africa", "/catering-tenders-south-africa.html", "/cleaning-tenders-south-africa.html", "/construction-tenders-south-africa.html", "/it-tenders-south-africa.html", "/maintenance-tenders-south-africa.html", "/medical-tenders-south-africa.html", "/security-tenders-south-africa.html", "/transport-tenders-south-africa.html"],
     "not_found_handling": "404-page"
   }
 }
