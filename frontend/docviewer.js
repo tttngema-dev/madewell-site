@@ -59,10 +59,37 @@
   }
   function download(bytes, filename) {
     const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if ('download' in a) {
+      a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 0);
+    } else { // very old iOS Safari: no a[download]; open the PDF so the person can use Share / Save
+      const w = global.open(url, '_blank');
+      if (!w) location.href = url;
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // slow phones can take a while to start the save
+  }
+  // Optional analytics: never throws, never sends anything personal (event names only).
+  function track(name) {
+    try {
+      if (global.MWTrack && typeof global.MWTrack.event === 'function') global.MWTrack.event(name);
+      else if (typeof global.mwTrack === 'function') global.mwTrack(name);
+    } catch (_) { /* analytics must never break the editor */ }
+  }
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  function focusables(container) {
+    return Array.from(container.querySelectorAll(FOCUSABLE)).filter((el) => !el.closest('[hidden], [inert]') && (el.offsetParent !== null || el === document.activeElement) && getComputedStyle(el).visibility !== 'hidden');
+  }
+  // Keep Tab inside a dialog
+  function trapTab(e, container) {
+    if (e.key !== 'Tab') return false;
+    const f = focusables(container); if (!f.length) { e.preventDefault(); return true; }
+    const first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (!container.contains(a)) { e.preventDefault(); first.focus(); return true; }
+    if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); return true; }
+    if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); return true; }
+    return false;
   }
   function todayText() {
     return new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); // e.g. 18 November 2026
@@ -135,7 +162,8 @@
     const host = opt.host || document.body, ex = opt.existing;
     const dlg = document.createElement('div');
     dlg.className = 'dv-email dv-sigdlg' + (host === document.body ? ' dv-modal-fixed' : '');
-    dlg.innerHTML = `<div class="dv-email-card dv-sig-card" role="dialog" aria-label="Your signature">
+    const opener = document.activeElement;
+    dlg.innerHTML = `<div class="dv-email-card dv-sig-card" role="dialog" aria-modal="true" aria-label="Your signature">
       <h3>${esc(opt.title || 'Your signature')}</h3>
       ${ex ? `<div class="dv-sig-saved"><div class="dv-sig-saved-img"><img alt="Your saved signature" src="${esc(ex.url)}"></div><button type="button" class="dv-btn dv-primary" data-g="use-saved">Use this signature</button><p class="dv-email-note">Or draw a new one below.</p></div>` : ''}
       <p class="dv-sig-lab">Sign with your finger or mouse</p>
@@ -185,9 +213,10 @@
       return { url: out.toDataURL('image/png'), w: out.width, h: out.height };
     }
     const say = (t, cls) => { msg.hidden = !t; msg.textContent = t || ''; msg.className = 'dv-email-msg ' + (cls || ''); };
-    const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); finish(); } };
-    function finish() { document.removeEventListener('keydown', onEsc, true); dlg.remove(); }
+    const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); finish(); } else trapTab(e, dlg); };
+    function finish() { document.removeEventListener('keydown', onEsc, true); dlg.remove(); if (opener && opener.isConnected && opener.focus) { try { opener.focus(); } catch (_) {} } }
     document.addEventListener('keydown', onEsc, true);
+    { const f0 = dlg.querySelector('[data-g=use-saved]') || dlg.querySelector('[data-g=use]'); if (f0) f0.focus(); }
 
     dlg.addEventListener('click', async (e) => {
       if (e.target === dlg) { finish(); return; }
@@ -386,8 +415,13 @@
         <button type="button" class="dv-btn dv-ico" data-act="size-up" aria-label="Larger text" title="Larger text">A+</button>
         <button type="button" class="dv-btn dv-ico dv-del" data-act="delete" aria-label="Delete selected" title="Delete selected box">🗑</button>
         <span class="dv-sep"></span>
+        <button type="button" class="dv-btn dv-ico" data-act="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>&#8630;</button>
+        <button type="button" class="dv-btn dv-ico" data-act="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>&#8631;</button>
+        <span class="dv-sep"></span>
         <button type="button" class="dv-btn" data-act="profile-toggle">Company details</button>
         <span class="dv-status" role="status" aria-live="polite"></span>
+        <button type="button" class="dv-btn dv-retry" data-act="retry-save" hidden>Retry save</button>
+        <button type="button" class="dv-btn dv-ico" data-act="help" aria-label="Show the quick tour" title="Quick tour">?</button>
       </div>` : ''}
       <div class="dv-hint" ${editable ? '' : 'hidden'}></div>
       <div class="dv-main">
@@ -435,6 +469,8 @@
     btnDownload.type = 'button'; btnDownload.className = 'dv-btn'; btnDownload.dataset.act = 'download';
     btnDownload.innerHTML = editable ? '<span class="dv-l">Download PDF</span><span class="dv-s">Download</span>' : 'Download';
     btnDownload.disabled = true;
+    let btnReview = null;
+    if (editable) { btnReview = document.createElement('button'); btnReview.type = 'button'; btnReview.className = 'dv-btn'; btnReview.dataset.act = 'review'; btnReview.innerHTML = '<span class="dv-l">Review before sending</span><span class="dv-s">Review</span>'; btnReview.disabled = true; actionsEl.appendChild(btnReview); }
     actionsEl.appendChild(btnDownload);
     let btnEmail = null;
     if (editable) {
@@ -470,32 +506,96 @@
       state.items.forEach((i) => { const k = i.type === 'signature' ? i.sigKey : (i.type === 'stamp' && i.spec && i.spec.sigKey); if (k && state.sigs[k]) out[k] = state.sigs[k]; });
       return out;
     }
-    function snapshot() { return { v: 1, items: state.items, fields: state.fields, defaultSize: state.defaultSize, sigs: usedSigs() }; }
-    function setStatus(text, cls) { if (statusEl) { statusEl.textContent = text; statusEl.className = 'dv-status ' + (cls || ''); } }
+    function snapshot() { return { v: 1, items: state.items, fields: state.fields, defaultSize: state.defaultSize, sigs: usedSigs(), review: state.review || {} }; }
+    // Save states, exposed as root.dataset.saveState: saving | saved | local | unsynced | failed | dirty | idle
+    //   saved    = the server confirmed it (we say when)
+    //   local    = only on this device (the server could not be reached since the document was opened)
+    //   unsynced = it was on the account before, but the newest changes have only reached this device so far
+    //   failed   = could not be saved anywhere, or the server refused it (we say so; nothing is pretended)
+    const hhmm = (t) => new Date(t).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
+    const retryBtn = () => $('.dv-retry');
+    function setStatus(text, cls, st) {
+      if (statusEl) { statusEl.textContent = text; statusEl.className = 'dv-status ' + (cls || ''); statusEl.title = state.lastSaved ? 'Last saved to your account at ' + hhmm(state.lastSaved) : (text ? 'Not saved to your account yet' : ''); }
+      root.dataset.saveState = st || (text ? 'idle' : 'idle');
+      const rb = retryBtn(); if (rb) rb.hidden = !(st === 'failed' || st === 'unsynced' || st === 'local');
+    }
+    let retryTimer = null, retryN = 0;
+    function scheduleRetry() { clearTimeout(retryTimer); if (state.closed) return; const wait = Math.min(120000, 10000 * Math.pow(2, retryN++)); retryTimer = setTimeout(() => { if (state.dirty && !state.closed) saveNow(); }, wait); }
+    function localCopy(snap) { try { localStorage.setItem(localKey(), JSON.stringify({ at: Date.now(), state: snap })); return true; } catch (_) { return false; } }
 
     async function saveNow() {
       if (!editable || !state.dirty) return;
-      const snap = snapshot();
-      try { localStorage.setItem(localKey(), JSON.stringify({ at: Date.now(), state: snap })); } catch (_) {}
-      setStatus('Saving…');
+      if (state.saving) { state.again = true; return; }            // never two saves at once; the second one runs right after
+      state.saving = true; state.again = false;
+      const rev = state.rev || 0, snap = snapshot();
+      const localOk = localCopy(snap);
+      setStatus('Saving…', '', 'saving');
       try {
         await MWAuth.api('/api/account/doc-edits', {
           method: 'PUT',
           body: JSON.stringify({ ocid: o.ocid, doc_url: o.url, doc_title: o.title, state: snap }),
         });
-        state.dirty = false; state.saveMode = 'server';
-        setStatus('All changes saved ✓', 'ok');
+        state.saveMode = 'server'; state.lastSaved = Date.now(); retryN = 0; clearTimeout(retryTimer);
+        if ((state.rev || 0) === rev) { state.dirty = false; setStatus('Saved to your account ✓ ' + hhmm(state.lastSaved), 'ok', 'saved'); }
+        else { state.again = true; }                                  // you kept editing while it was saving: the newest changes go next
+        if (!state.firstSaveTracked) { state.firstSaveTracked = true; track('pdf_saved'); }
       } catch (err) {
-        state.saveMode = 'local';
+        const offline = !navigator.onLine || !(err && err.status);    // no status = the request never got an answer
         if (err && err.status === 402) {
-          setStatus('Go Pro to save more documents', 'warn');
+          state.saveMode = 'local';
+          setStatus('Go Pro to save more documents', 'warn', 'failed');
           if (global.MWBilling && !state.paywalled) { state.paywalled = true; MWBilling.openPaywall({ reason: 'doc', onUnlocked: () => { state.paywalled = false; state.dirty = true; saveNow(); }, onClose: () => { state.paywalled = false; } }); }
-        } else setStatus('Saved on this device only', 'warn');
-        console.warn('[docviewer] server save failed:', err.message);
+        } else if (!localOk) {
+          setStatus('Could not save. Do not close this page.', 'err', 'failed'); scheduleRetry();
+        } else if (state.lastSaved) {
+          state.saveMode = 'local';
+          setStatus((offline ? 'You are offline. ' : 'The server did not accept it. ') + 'Newest changes are on this device only (last saved to your account ' + hhmm(state.lastSaved) + ').', 'warn', 'unsynced'); scheduleRetry();
+        } else {
+          state.saveMode = 'local';
+          setStatus((offline ? 'You are offline. ' : '') + 'Saved on this device only. Not on your account yet.', 'warn', 'local'); scheduleRetry();
+        }
+        console.warn('[docviewer] server save failed:', err && err.message);
+      } finally {
+        state.saving = false;
+        if (state.again && state.dirty && !state.closed) saveSoon();
       }
     }
     const saveSoon = debounce(saveNow, 1200);
-    function touch() { if (!editable) return; state.rev = (state.rev || 0) + 1; state.dirty = true; setStatus('Unsaved changes…'); saveSoon(); }
+    function touch(skipHistory) { if (!editable) return; state.rev = (state.rev || 0) + 1; state.dirty = true; setStatus('Unsaved changes…', '', 'dirty'); saveSoon(); if (skipHistory !== true && !hist.restoring) histSoon(); }
+
+    // ---- undo / redo: whole-document snapshots taken at the one place every change goes through (touch)
+    //      Rapid typing counts as one step. While you are typing INSIDE a text box, Ctrl+Z is left to the browser (it undoes your typing);
+    //      everywhere else Ctrl+Z / Ctrl+Y use this history. History lasts until the document is closed.
+    const hist = { stack: [], idx: -1, timer: null, restoring: false };
+    const histSnap = () => JSON.stringify({ items: state.items, fields: state.fields });
+    function syncUndo() {
+      const u = root.querySelector('[data-act=undo]'), r = root.querySelector('[data-act=redo]');
+      if (u) u.disabled = !(hist.idx > 0 || hist.timer); if (r) r.disabled = !(hist.idx < hist.stack.length - 1);
+    }
+    function histReset() { clearTimeout(hist.timer); hist.timer = null; hist.stack = [histSnap()]; hist.idx = 0; syncUndo(); }
+    function histCommit() {
+      clearTimeout(hist.timer); hist.timer = null;
+      if (hist.restoring) return;
+      const snap = histSnap(); if (snap === hist.stack[hist.idx]) { syncUndo(); return; }
+      hist.stack = hist.stack.slice(0, hist.idx + 1); hist.stack.push(snap);
+      if (hist.stack.length > 101) hist.stack.shift();
+      hist.idx = hist.stack.length - 1; syncUndo();
+    }
+    function histSoon() { clearTimeout(hist.timer); hist.timer = setTimeout(histCommit, 600); syncUndo(); }
+    function histGo(dir) {
+      histCommit();                                                   // make sure the latest change is a step before we move
+      const to = hist.idx + dir; if (to < 0 || to >= hist.stack.length) return;
+      hist.restoring = true;
+      try {
+        const snap = JSON.parse(hist.stack[to]);
+        hist.idx = to; state.items = snap.items || []; state.fields = snap.fields || {};
+        state.selected = null; state.lastFocus = null;
+        state.pages.forEach((p) => { if (p.el) buildOverlay(p); });
+        if (typeof syncFmt === 'function') syncFmt();
+        touch(true); setStatus('Unsaved changes…', '', 'dirty');
+        const ann = dir < 0 ? 'Undone' : 'Redone'; hintEl.textContent = ann + '. ' + (hist.idx > 0 ? 'Undo again to go back further.' : 'This is how the document was when you opened it.');
+      } finally { hist.restoring = false; syncUndo(); }
+    }
 
     async function loadSaved() {
       let saved = null;
@@ -510,6 +610,7 @@
         state.items = Array.isArray(saved.items) ? saved.items : [];
         state.fields = saved.fields && typeof saved.fields === 'object' ? saved.fields : {};
         if (saved.defaultSize) state.defaultSize = saved.defaultSize;
+        if (saved.review && typeof saved.review === 'object') state.review = { supporting: !!saved.review.supporting, official: !!saved.review.official };
         if (saved.sigs && typeof saved.sigs === 'object') {
           await Promise.all(Object.entries(saved.sigs).map(async ([k, v]) => {
             if (v && typeof v.url === 'string' && v.url.startsWith('data:image/png')) { state.sigs[k] = v; await registerSig(v.url, v.w, v.h, k); }
@@ -1679,6 +1780,69 @@
       fmtEl.querySelectorAll('[data-color]').forEach((b) => b.classList.toggle('on', b.dataset.color.toLowerCase() === inkOf(it).toLowerCase()));
     }
 
+    // ------------------------------------------------------------ first-use tour (optional, skippable, shown once) and the review list
+    function dialogShell(cls, label, html) {
+      const opener = document.activeElement;
+      const d = document.createElement('div'); d.className = 'dv-email ' + cls + ' dv-modal-fixed';
+      d.innerHTML = '<div class="dv-email-card" role="dialog" aria-modal="true" aria-label="' + esc(label) + '">' + html + '</div>';
+      root.appendChild(d);
+      const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(); } else trapTab(e, d); };
+      function done() { document.removeEventListener('keydown', onEsc, true); d.remove(); if (opener && opener.isConnected && opener.focus) { try { opener.focus(); } catch (_) {} } if (d._onDone) d._onDone(); }
+      document.addEventListener('keydown', onEsc, true);
+      d._close = done; return d;
+    }
+    const TOUR = [
+      ['Add text', 'Tap <b>+ Text</b>, then tap the page where the words should go. Type, then drag the box to move it. Tap a value in <b>Company details</b> to fill it in without typing.'],
+      ['Ticks, crosses and dates', 'Use <b>Tick</b> to choose a tick, cross or circle, then tap a box on the page. <b>Date</b> puts today&rsquo;s date where you tap.'],
+      ['Stamp and signature', '<b>Stamp</b> adds your company stamp from your profile. <b>Sign</b> lets you draw your signature with a finger or mouse. You can resize or delete them any time.'],
+      ['Saving', 'Your work saves by itself. The words at the top tell you where it is: saved to your account, or only on this device. If something cannot be saved we say so, and <b>Undo</b> and <b>Redo</b> are always next to the bin.'],
+      ['Review, download and email', 'Press <b>Review before sending</b> for a short checklist, then <b>Download PDF</b> or <b>Email document</b>. The checklist is a helper; it does not check the bid against the official requirements for you.'],
+    ];
+    function openTutorial(force) {
+      if (!force) { try { if (localStorage.getItem('mw:pdf-tutorial')) return; } catch (_) { return; } }
+      if (root.querySelector('.dv-tut')) return;
+      let i = 0;
+      const d = dialogShell('dv-tut', 'Quick tour of the document editor', '<h3 id="dv-tut-h"></h3><p class="dv-tut-p"></p><p class="dv-tut-n fine"></p><div class="dv-email-actions"><button type="button" class="dv-btn" data-t="skip">Skip tour</button><button type="button" class="dv-btn" data-t="back">Back</button><button type="button" class="dv-btn dv-primary" data-t="next">Next</button></div>');
+      const mark = (completed) => { try { localStorage.setItem('mw:pdf-tutorial', '1'); } catch (_) {} if (completed) track('tutorial_completed'); };
+      let completed = false; d._onDone = () => mark(completed);
+      const draw = () => {
+        d.querySelector('#dv-tut-h').textContent = TOUR[i][0]; d.querySelector('.dv-tut-p').innerHTML = TOUR[i][1];
+        d.querySelector('.dv-tut-n').textContent = 'Step ' + (i + 1) + ' of ' + TOUR.length;
+        d.querySelector('[data-t=back]').hidden = i === 0; d.querySelector('[data-t=next]').textContent = i === TOUR.length - 1 ? 'Done' : 'Next'; d.querySelector('[data-t=skip]').hidden = i === TOUR.length - 1;
+      };
+      d.addEventListener('click', (e) => { const t = e.target.closest('[data-t]'); if (!t) return; if (t.dataset.t === 'skip') d._close(); else if (t.dataset.t === 'back') { i = Math.max(0, i - 1); draw(); } else if (i === TOUR.length - 1) { completed = true; d._close(); } else { i++; draw(); } });
+      draw(); d.querySelector('[data-t=next]').focus();
+    }
+    function reviewRows() {
+      const it = state.items, rows = [];
+      const emptyFields = [];
+      state.pages.forEach((p) => (p.widgets || []).forEach((w) => { if (w.kind === 'text') { const v = state.fields[w.name] != null ? state.fields[w.name] : w.value; if (!String(v || '').trim()) emptyFields.push(w); } }));
+      rows.push([emptyFields.length === 0, 'Fillable fields', emptyFields.length ? emptyFields.length + ' fillable text field' + (emptyFields.length === 1 ? ' is' : 's are') + ' still empty. Some may not apply to you.' : 'No empty fillable text fields.']);
+      const empties = it.filter((x) => x.type === 'text' && !String(x.text || '').trim()).length;
+      if (empties) rows.push([false, 'Empty text boxes', empties + ' text box' + (empties === 1 ? ' has' : 'es have') + ' nothing typed in.']);
+      const co = state.profile && String(state.profile.registered_name || '').trim().toLowerCase();
+      const hay = it.map((x) => String(x.text || '') + ' ' + JSON.stringify(x.spec || '')).join(' ').toLowerCase() + ' ' + Object.values(state.fields).join(' ').toLowerCase();
+      rows.push([co ? hay.includes(co) : null, 'Company details', co ? (hay.includes(co) ? 'Your company name appears on the document.' : 'Your company name does not appear anywhere yet. Use Company details to add it if the form asks for it.') : 'Add your company profile on the dashboard so it can be filled in for you.']);
+      const sigs = it.filter((x) => x.type === 'signature').length, stamps = it.filter((x) => x.type === 'stamp').length, marks = it.filter((x) => x.type === 'tick').length;
+      rows.push([sigs > 0, 'Signature', sigs ? sigs + ' signature' + (sigs === 1 ? '' : 's') + ' added.' : 'No signature added. Many bid forms must be signed.']);
+      rows.push([stamps > 0 ? true : null, 'Company stamp', stamps ? stamps + ' stamp' + (stamps === 1 ? '' : 's') + ' added.' : 'No stamp added. Only needed if the tender asks for one.']);
+      rows.push([marks > 0 ? true : null, 'Ticks and marks', marks ? marks + ' mark' + (marks === 1 ? '' : 's') + ' placed.' : 'No ticks, crosses or circles placed.']);
+      return rows;
+    }
+    function openReview() {
+      if (root.querySelector('.dv-review')) return;
+      const rv = state.review || (state.review = { supporting: false, official: false });
+      const ic = (v) => (v === true ? '<span class="dv-ok" aria-label="Looks fine">&#10003;</span>' : v === false ? '<span class="dv-warn" aria-label="Needs a look">!</span>' : '<span class="dv-na" aria-label="For your information">i</span>');
+      const html = '<h3>Review before you send</h3><p class="fine">A quick check of what is on this document. It is a personal aid: it does <b>not</b> check your bid against the official requirements, and it does not guarantee your bid is compliant.</p><ul class="dv-rv">' +
+        reviewRows().map((r) => '<li>' + ic(r[0]) + '<span><b>' + esc(r[1]) + '</b><br>' + esc(r[2]) + '</span></li>').join('') + '</ul>' +
+        '<p class="dv-rv-h"><b>Things only you can confirm</b></p><label class="dv-check"><input type="checkbox" data-rv="supporting" ' + (rv.supporting ? 'checked' : '') + '> I have attached or gathered all the supporting documents the tender asks for</label><label class="dv-check"><input type="checkbox" data-rv="official" ' + (rv.official ? 'checked' : '') + '> I have checked the official submission requirements and the closing time</label>' +
+        '<div class="dv-email-actions"><button type="button" class="dv-btn" data-r="back">Back to editing</button><button type="button" class="dv-btn dv-primary" data-r="go">Download PDF anyway</button></div>';
+      const d = dialogShell('dv-review', 'Review before you send', html);
+      d.addEventListener('change', (e) => { const c = e.target.closest('[data-rv]'); if (!c) return; rv[c.dataset.rv] = c.checked; touch(true); });
+      d.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; d._close(); if (b.dataset.r === 'go') doDownload(btnDownload); });
+      d.querySelector('[data-r=back]').focus();
+    }
+
     // ------------------------------------------------------------ events
     root.addEventListener('click', (e) => {
       const mk = e.target.closest('[data-mark]');
@@ -1716,6 +1880,11 @@
           break;
         }
         case 'delete': if (state.selected) removeItem(state.selected); break;
+        case 'undo': histGo(-1); break;
+        case 'redo': histGo(1); break;
+        case 'retry-save': retryN = 0; state.dirty = true; saveNow(); break;
+        case 'help': openTutorial(true); break;
+        case 'review': openReview(); break;
         default:
       }
     });
@@ -1724,6 +1893,11 @@
     });
     $('.dv-close').addEventListener('click', close);
     const onKey = (e) => {
+      if (editable && (e.ctrlKey || e.metaKey) && !e.altKey && !root.querySelector('.dv-stampdlg, .dv-sigdlg, .dv-dldlg, .dv-tut, .dv-review')) {
+        const k = String(e.key).toLowerCase(), inBox = document.activeElement && document.activeElement.matches && document.activeElement.matches('textarea, input, select') && root.contains(document.activeElement);
+        if (!inBox && k === 'z' && !e.shiftKey) { e.preventDefault(); histGo(-1); return; }
+        if (!inBox && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); histGo(1); return; }
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'd' && editable && state.selected && !root.querySelector('.dv-stampdlg, .dv-sigdlg, .dv-dldlg')) { e.preventDefault(); duplicateItem(state.selected); return; }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && editable && ['b', 'i', 'u'].includes(String(e.key).toLowerCase()) && selText()) { e.preventDefault(); toggleFmt(selText(), { b: 'bold', i: 'italic', u: 'underline' }[String(e.key).toLowerCase()]); return; }
       if (e.key !== 'Escape') return;
@@ -1733,6 +1907,10 @@
       close();
     };
     document.addEventListener('keydown', onKey);
+    // coming back online: send what is only on this device. Leaving with unsent changes: the browser asks first.
+    const onOnline = () => { if (state.dirty && !state.closed) { retryN = 0; saveNow(); } };
+    const onBeforeUnload = (e) => { if (editable && state.dirty && !state.closed) { e.preventDefault(); e.returnValue = ''; return ''; } };
+    global.addEventListener('online', onOnline); global.addEventListener('beforeunload', onBeforeUnload);
     let rzT = null;
     const onResize = () => { clearTimeout(rzT); rzT = setTimeout(() => { if (state.pdf && Math.abs(fitScale() - state.scale) > 0.01) relayout(); }, 200); };
     global.addEventListener('resize', onResize);
@@ -1815,6 +1993,8 @@
       state.closed = true;
       if (editable && state.dirty) { try { await saveNow(); } catch (_) {} }
       document.removeEventListener('keydown', onKey);
+      clearTimeout(retryTimer); clearTimeout(hist.timer);
+      global.removeEventListener('online', onOnline); global.removeEventListener('beforeunload', onBeforeUnload);
       clearInterval(watchdog);
       global.removeEventListener('resize', onResize);
       if (vvCleanup) vvCleanup();
@@ -1892,7 +2072,7 @@
         }
         state.pages = infos;
         if (editable) await Promise.all([loadAccountSig(), loadSaved()]);
-        btnDownload.disabled = false; if (btnEmail) btnEmail.disabled = false;
+        btnDownload.disabled = false; if (btnEmail) btnEmail.disabled = false; if (btnReview) btnReview.disabled = false;
         pagesEl.innerHTML = '';
         // open the quick-fill side panel first (desktop) so pages are sized to the space that is left
         if (editable && global.matchMedia && matchMedia('(min-width: 1000px)').matches) $('.dv-profile').hidden = false;
@@ -1902,6 +2082,7 @@
           hintEl.textContent = nFields ? 'This PDF has ' + nFields + ' fillable fields (highlighted). You can also add text, ticks and dates anywhere.' : defaultHint();
           if (state.saveMode === 'local') setStatus('Saved on this device only', 'warn'); else setStatus(state.items.length || Object.keys(state.fields).length ? 'Loaded your saved copy ✓' : '', 'ok');
           loadProfileChips();
+          histReset(); setTimeout(() => { if (!state.closed) openTutorial(false); }, 700);
         }
       } catch (err) {
         console.error('[docviewer]', err);

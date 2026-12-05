@@ -32,10 +32,12 @@
   <link rel="stylesheet" href="tenders.css" />
   <link rel="stylesheet" href="docviewer.css" />
   <link rel="stylesheet" href="billing.css" />
+  <link rel="stylesheet" href="tenders-v21.css" />
   <script src="track.js"></script>
   <script src="site.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#results">Skip to the tenders</a>
   <header class="top">
     <a class="brand" href="index.html" aria-label="Made Well home"><img src="logo.png" alt="Made Well" width="57" height="84" /></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">&#9776;</button>
@@ -67,10 +69,14 @@
 
     <section class="tenders-toolbar" aria-label="Search and filters">
       <form id="search-form" class="search-row" role="search">
-        <label class="sr-only" for="q">Keywords</label>
-        <input id="q" name="q" type="search" placeholder="Search as you type: keyword, department, province…" autocomplete="off" />
+        <div class="combo">
+          <label class="sr-only" for="q">Search tenders</label>
+          <input id="q" name="q" type="search" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list" aria-describedby="q-help" placeholder="Search by title, reference or buyer…" autocomplete="off" enterkeyhint="search" />
+          <ul id="sugg" class="sugg" role="listbox" aria-label="Search suggestions" hidden></ul>
+        </div>
         <button class="btn" type="submit">Search</button>
       </form>
+      <p id="q-help" class="fine q-help">Try “cleaning in Gauteng closing this week” or “construction with compulsory briefing”. We turn what we recognise into filters.</p>
       <button type="button" class="filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-row">Filters <span aria-hidden="true">&#9662;</span></button>
       <div class="filters-row" id="filters-row">
         <label>Status
@@ -109,16 +115,50 @@
             <option value="closing">Closing soonest</option>
           </select>
         </label>
+        <button type="button" class="more-toggle" id="more-toggle" aria-expanded="false" aria-controls="adv">More filters <span aria-hidden="true">&#9662;</span></button>
       </div>
+      <fieldset class="adv" id="adv" hidden>
+        <legend class="sr-only">More filters</legend>
+        <label>Closing
+          <select id="f-closing">
+            <option value="">Any time</option>
+            <option value="today">Today</option>
+            <option value="week">Within 7 days</option>
+            <option value="month">Within 30 days</option>
+            <option value="custom">Between dates…</option>
+          </select>
+        </label>
+        <label class="when-custom" hidden>From <input type="date" id="f-closefrom" /></label>
+        <label class="when-custom" hidden>To <input type="date" id="f-closeto" /></label>
+        <label>Published
+          <select id="f-published"><option value="">Any time</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select>
+        </label>
+        <label>Briefing session
+          <select id="f-briefing"><option value="">Any</option><option value="required">Has a briefing</option><option value="compulsory">Compulsory briefing</option></select>
+        </label>
+        <label>Buyer or department <input type="text" id="f-buyer" maxlength="80" placeholder="e.g. SANRAL" autocomplete="off" /></label>
+        <label>Tender type <input type="text" id="f-method" maxlength="40" placeholder="e.g. open tender" autocomplete="off" /></label>
+        <label>Estimated value from (R) <input type="text" inputmode="numeric" id="f-min" maxlength="14" placeholder="1000000" autocomplete="off" aria-describedby="f-value-help" /></label>
+        <label>Estimated value up to (R) <input type="text" inputmode="numeric" id="f-max" maxlength="14" placeholder="5000000" autocomplete="off" aria-describedby="f-value-help" /></label>
+        <label>CIDB grade
+          <select id="f-cidb"><option value="">Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="f-docs" /> Only tenders with documents</label>
+        <label class="check"><input type="checkbox" id="f-exact" /> Exact words only (no similar words)</label>
+        <p class="fine adv-note" id="f-value-help">Value and CIDB filters only match tenders that state them. Many tenders do not list a value, and CIDB grades are matched from the tender text.</p>
+      </fieldset>
+      <div class="toolbar-actions">
+        <button type="button" class="linkish" id="save-search">Save this search</button>
+        <button type="button" class="linkish" id="saved-toggle" aria-expanded="false" aria-controls="saved-searches" hidden>Saved searches <span id="saved-count"></span></button>
+        <a class="linkish" id="alert-link" href="dashboard.html#alerts">Get alerts for this search</a>
+      </div>
+      <div id="saved-searches" class="saved-searches" hidden></div>
+      <div id="chips" class="active-chips" aria-label="Active filters"></div>
     </section>
 
-    <div class="active-filters" id="active-filters" hidden aria-label="Active filters"></div>
-    <div class="search-suggest" id="search-suggest" hidden>
-      <div class="suggest-group" id="suggest-recent"></div>
-      <div class="suggest-group" id="suggest-popular"></div>
-    </div>
-    <section class="tenders-meta" id="meta" aria-live="polite"></section>
-    <section id="results" class="tenders-list" aria-live="polite">
+    <section class="tenders-meta" id="meta" role="status" aria-live="polite"></section>
+    <section id="notice" class="search-notice" aria-live="polite" hidden></section>
+    <section id="results" class="tenders-list" aria-busy="true">
       <p class="loading">Loading tenders…</p>
     </section>
 
@@ -136,7 +176,7 @@
   </main>
 
   <div id="detail-backdrop" class="detail-backdrop" hidden></div>
-  <aside id="detail" class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
+  <aside id="detail" class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title" tabindex="-1" hidden>
     <button type="button" class="detail-close" id="detail-close" aria-label="Close">&times;</button>
     <button type="button" class="detail-share" id="detail-share" aria-label="Share this tender" title="Share this tender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4M8.6 13.4l6.8 4"/></svg><span>Share</span></button>
     <div id="detail-body"></div>
@@ -177,6 +217,8 @@
   <script src="billing.js"></script>
   <script src="share.js"></script>
   <script src="docviewer.js"></script>
+  <script src="analytics.js"></script>
+  <script src="search-lib.js"></script>
   <script src="tenders.js"></script>
 </body>
 </html>

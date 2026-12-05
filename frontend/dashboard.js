@@ -23,24 +23,6 @@
     return Math.ceil((new Date(iso) - new Date()) / 86400000);
   }
 
-  function renderRecentlyViewed() {
-    const section = document.getElementById('recently-viewed');
-    const list = document.getElementById('rv-list');
-    if (!section || !list) return;
-    let items = [];
-    try { items = JSON.parse(localStorage.getItem('mw_recently_viewed') || '[]'); } catch (_) {}
-    items = (items || []).slice(0, 6);
-    if (!items.length) { section.hidden = true; return; }
-    section.hidden = false;
-    list.innerHTML = items.map((t) => {
-      const close = t.closingDate ? new Date(t.closingDate).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '';
-      return '<a class="rv-item" href="tenders.html?ocid=' + encodeURIComponent(t.ocid) + '">' +
-        '<span class="rv-title">' + esc(t.title || 'Tender') + '</span>' +
-        '<span class="rv-meta">' + esc([t.buyer, t.province, close ? ('Closes ' + close) : ''].filter(Boolean).join(' · ')) + '</span>' +
-        '</a>';
-    }).join('');
-  }
-
   async function init() {
     try { await boot(); } finally { if (window.MWLoader) MWLoader.hide(); }
   }
@@ -58,7 +40,6 @@
     if (window.MWBilling) { MWBilling.mountPlanCard($('#plan-card')); MWBilling.syncNav(); MWBilling.handleReturn(); markAlertsCrown(); window.addEventListener('mw:billing', () => { markAlertsCrown(); refreshDocBoxes(); }); }
     const pending = await applyPending(); // a tender they tried to save / fill in before signing in or registering
     await Promise.all([loadSaved(), loadProfile(), loadCompanyDocs(), loadSignature()]);
-    renderRecentlyViewed();
     await loadAlerts();
     if (pending && pending.type === 'fill') {
       history.replaceState(null, '', location.pathname + '?open=' + encodeURIComponent(pending.tender.ocid) + '&doc=' + (pending.doc | 0));
@@ -224,16 +205,51 @@
     box.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { activeFilter = b.dataset.filter; applyFilter(); renderFilters(items); }));
   }
 
+  // pending removals: hidden at once, really deleted after 8 seconds unless the person taps Undo
+  const pendingRemovals = new Map();
+  function flushRemovals() { pendingRemovals.forEach((p, id) => { clearTimeout(p.timer); p.commit(); }); }
+  window.addEventListener('pagehide', flushRemovals);
+  function removeWithUndo(id, card) {
+    if (!card || pendingRemovals.has(id)) return;
+    card.hidden = true; card.dataset.removing = '1';
+    const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
+    t.innerHTML = 'Removed from your saved tenders. <button type="button" class="linkish">Undo</button>';
+    document.body.appendChild(t);
+    const commit = async () => {
+      pendingRemovals.delete(id); t.remove();
+      try { await MWAuth.api(`/api/account/saved/${id}`, { method: 'DELETE' }); await loadSaved(); }
+      catch (e) { card.hidden = false; delete card.dataset.removing; toast('Could not remove it: ' + (e.message || 'try again'), true); }
+    };
+    const timer = setTimeout(commit, 8000);
+    pendingRemovals.set(id, { timer, commit });
+    t.querySelector('button').addEventListener('click', () => { clearTimeout(timer); pendingRemovals.delete(id); t.remove(); card.hidden = false; delete card.dataset.removing; applyFilter(); toast('Restored ✓'); });
+  }
+  function sortCards() {
+    const sel = $('#saved-sort'), list = $('#saved-list'); if (!sel || !list) return;
+    const cards = [...list.querySelectorAll('.tcard')];
+    const rank = { watching: 0, applying: 1, submitted: 2, won: 3, lost: 4 };
+    const by = {
+      closing: (a, b) => (a.dataset.closing ? (b.dataset.closing ? a.dataset.closing.localeCompare(b.dataset.closing) : -1) : (b.dataset.closing ? 1 : 0)),
+      added: (a, b) => (b.dataset.added || '').localeCompare(a.dataset.added || ''),
+      title: (a, b) => a.dataset.title.localeCompare(b.dataset.title),
+      status: (a, b) => (rank[a.dataset.status] ?? 9) - (rank[b.dataset.status] ?? 9),
+    }[sel.value] || (() => 0);
+    cards.sort(by).forEach((c) => list.appendChild(c));
+  }
+  document.addEventListener('input', (e) => { if (e.target.id === 'saved-q') applyFilter(); });
+  document.addEventListener('change', (e) => { if (e.target.id === 'saved-sort') { sortCards(); applyFilter(); } });
+
   function applyFilter() {
+    const needle = (($('#saved-q') || {}).value || '').trim().toLowerCase();
     document.querySelectorAll('#saved-list .tcard').forEach((el) => {
       const st = el.dataset.status;
-      el.hidden = !(activeFilter === 'all' || (activeFilter === 'active' ? ['watching', 'applying'].includes(st) : st === activeFilter));
+      el.hidden = !!el.dataset.removing || !((activeFilter === 'all' || (activeFilter === 'active' ? ['watching', 'applying'].includes(st) : st === activeFilter)) && (!needle || el.dataset.title.includes(needle)));
     });
     const any = [...document.querySelectorAll('#saved-list .tcard')].some((e) => !e.hidden);
     let note = document.getElementById('filter-empty');
     if (!any && savedItems.length) {
       if (!note) { note = document.createElement('p'); note.id = 'filter-empty'; note.className = 'muted'; note.style.padding = '1rem 0'; $('#saved-list').appendChild(note); }
-      note.textContent = 'Nothing here yet.';
+      note.textContent = (($('#saved-q') || {}).value || '').trim() ? 'No saved tender matches that search.' : 'Nothing here yet.';
     } else if (note) note.remove();
   }
 
@@ -250,6 +266,7 @@
         $('#saved-filters').innerHTML = '';
         listEl.innerHTML = '<div class="empty"><h3>No saved tenders yet</h3><p>Find a tender you like and tap <b>Save to dashboard</b>. It will show up here with its documents and deadline.</p><a class="btn" href="tenders.html">Browse open tenders</a></div>';
         deadEl.innerHTML = '<p class="muted">No upcoming deadlines.</p>';
+        document.dispatchEvent(new CustomEvent('mw:saved', { detail: [] }));
         return;
       }
       renderFilters(items);
@@ -261,6 +278,7 @@
         const el = document.createElement('article');
         el.className = 'tcard';
         el.dataset.status = st;
+        el.dataset.id = item.id; el.dataset.title = (item.title || item.ocid || '').toLowerCase() + ' ' + (item.buyer || '').toLowerCase(); el.dataset.closing = item.closing_date || ''; el.dataset.added = item.created_at || '';
         el.innerHTML = `
           <div class="tcard-top"><span class="tcard-buyer">${esc(item.buyer || 'Buyer not listed')}</span><span class="pill pill-${st}" data-pill>${cap(st)}</span></div>
           <div class="tcard-body">
@@ -279,11 +297,13 @@
               <button type="button" class="linkish" data-share="${item.id}">Share</button>
               <button type="button" class="linkish" data-remove="${item.id}">Remove</button>
             </div>
+            <details class="tcard-notes"><summary>Notes${item.notes ? ' ✎' : ''}</summary><label class="sr-only" for="n-${item.id}">Your private notes on this tender</label><textarea id="n-${item.id}" data-notes="${item.id}" rows="3" maxlength="4000" placeholder="Private notes: who to call, what is missing, prices…">${esc(item.notes || '')}</textarea><span class="notes-msg fine" role="status"></span></details>
             <div class="saved-docs" data-docs-for="${esc(item.ocid)}" hidden></div>
           </div>`;
         listEl.appendChild(el);
       });
-      applyFilter();
+      sortCards(); applyFilter();
+      document.dispatchEvent(new CustomEvent('mw:saved', { detail: items }));
 
       listEl.querySelectorAll('.status-sel').forEach((sel) => {
         sel.addEventListener('change', async () => {
@@ -305,12 +325,13 @@
         });
       });
       listEl.querySelectorAll('[data-remove]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (!confirm('Remove this saved tender?')) return;
-          try {
-            await MWAuth.api(`/api/account/saved/${btn.dataset.remove}`, { method: 'DELETE' });
-            await loadSaved();
-          } catch (e) { alert(e.message); }
+        btn.addEventListener('click', () => removeWithUndo(btn.dataset.remove, btn.closest('.tcard')));
+      });
+      listEl.querySelectorAll('[data-notes]').forEach((ta) => {
+        ta.addEventListener('change', async () => {
+          const msg = ta.parentElement.querySelector('.notes-msg');
+          try { await MWAuth.api(`/api/account/saved/${ta.dataset.notes}`, { method: 'PATCH', body: JSON.stringify({ notes: ta.value }) }); const it = items.find((i) => String(i.id) === ta.dataset.notes); if (it) it.notes = ta.value; msg.textContent = 'Saved'; }
+          catch (e) { msg.textContent = 'Not saved: ' + (e.message || 'try again'); }
         });
       });
       renderDeadlines(items);
@@ -339,12 +360,14 @@
   function showTab(name) {
     document.querySelectorAll('.dash-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
     document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
-    try { history.replaceState(null, '', name === 'profile' || name === 'alerts' ? '#' + name : location.pathname + location.search); } catch (_) {}
+    try { history.replaceState(null, '', name === 'profile' || name === 'alerts' || name === 'compliance' ? '#' + name : location.pathname + location.search); } catch (_) {}
   }
   document.querySelectorAll('.dash-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   if (location.hash === '#profile') showTab('profile');
   if (location.hash === '#alerts') showTab('alerts');
-  window.addEventListener('hashchange', () => { if (location.hash === '#alerts') showTab('alerts'); else if (location.hash === '#profile') showTab('profile'); });
+  if (location.hash === '#compliance') showTab('compliance');
+  window.addEventListener('hashchange', () => { if (location.hash === '#alerts') showTab('alerts'); else if (location.hash === '#profile') showTab('profile'); else if (location.hash === '#compliance') showTab('compliance'); });
+  window.MWDash = { showTab: (n) => showTab(n), toast: (t, e) => toast(t, e) };
 
   // ---- your own quick-fill items (kept for good, shown in the document editor) ----
   let qfItems = [];
@@ -673,13 +696,13 @@
     document.querySelectorAll('#al-cats .chip').forEach((b) => b.setAttribute('aria-pressed', String(alSel.cats.has(b.dataset.v))));
     document.querySelectorAll('#al-provs .chip').forEach((b) => b.setAttribute('aria-pressed', String(alSel.provs.has(b.dataset.v))));
   }
-  function alResult(n) {
+  function alResult(n, fresh) {
     const el = $('#al-result');
     if (n == null) { el.hidden = true; return; }
     el.hidden = false;
-    el.textContent = n === 0
+    el.textContent = (n > 0 && fresh != null ? fresh + ' of them are new (not emailed to you yet); ' + (n - fresh) + ' you have already been told about. ' : '') + (n === 0
       ? 'No open tenders match right now. Try fewer keywords or more provinces. We will email you when new ones appear.'
-      : n + (n === 1 ? ' open tender matches' : ' open tenders match') + ' right now. You will get up to 10 of them tomorrow morning, then new ones as they appear.';
+      : n + (n === 1 ? ' open tender matches' : ' open tenders match') + ' right now. You will get up to 10 of them tomorrow morning, then new ones as they appear.');
   }
   function alSync() {
     const on = $('#alerts-form').enabled.checked;
@@ -734,7 +757,7 @@
     $('#al-email').textContent = currentUser && currentUser.email ? 'Alerts are sent to ' + currentUser.email + '.' : '';
     try {
       const r = await MWAuth.api('/api/account/alerts');
-      alertPrefs = r.prefs; alFill(r.prefs); alResult(r.enabled === false ? null : r.matches);
+      alertPrefs = r.prefs; alFill(r.prefs); alResult(r.enabled === false ? null : r.matches, r.newMatches);
       // first time here: suggest the industries from the company profile as keywords
       if (!(r.prefs.keywords || []).length && !r.prefs.enabled) { const ind = $('#profile-form').industries.value.trim(); if (ind) $('#alerts-form').keywords.value = ind; }
       if (!r.prefs.enabled && !(r.prefs.categories || []).length && !(r.prefs.keywords || []).length) alResult(null);

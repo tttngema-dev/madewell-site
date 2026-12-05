@@ -325,3 +325,26 @@ button.dv-w.on { background: rgba(255, 211, 107, 0.6); }
   .dv-fmt-b, .dv-fmt-i, .dv-fmt-u { min-width: 1.8rem; padding: 0 .3rem; }
   .dv-fmt-row { gap: .35rem .4rem; }
 }
+
+/* ---- v21: undo/redo, save states, tour, review list, touch ---- */
+.dv-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 0.25rem; }
+.dv-status.err { color: #ff9b8c; }
+.dv-retry { font-size: 0.82rem; padding: 0.3rem 0.7rem; }
+.dv-modal-fixed { position: fixed; z-index: 40; }
+.dv-tut .dv-tut-p, .dv-rv li { line-height: 1.45; }
+.dv-tut .dv-tut-n { margin: 0; }
+.dv-rv { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.dv-rv li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.dv-rv li > span:first-child { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.dv-ok { background: #1f6b43; color: #fff; } .dv-warn { background: var(--gold); color: #1a1200; } .dv-na { background: var(--line); color: var(--paper); }
+.dv-rv-h { margin: 0.4rem 0 0; }
+.dv-tool:focus-visible, .dv-btn:focus-visible, .dv-email-card :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .dv-btn, .dv-tool, .dv-btn.dv-ico { min-height: 44px; min-width: 44px; }
+  .dv-btn.dv-ico { width: 44px; height: 44px; }
+  .dv-tools { gap: 0.5rem; }
+  .dv-pages, .dv-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .dv-item textarea { font-size: max(16px, 1em); }   /* stops iPhones zooming in when you tap a text box */
+  .dv-email-card { max-height: 92vh; overflow: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .dv *, .dv *::before, .dv *::after { animation: none !important; transition: none !important; } }

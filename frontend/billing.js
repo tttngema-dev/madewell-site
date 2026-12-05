@@ -279,11 +279,22 @@
       try { s = await status(); } catch (err) { console.warn('[billing]', err.message); box.hidden = true; return; }
       const sub = s.subscription || {};
       let ico = CROWN(), cls = 'plan', title = '', text = '', act = '';
-      if (s.pro && sub.source === 'payfast' && sub.status === 'active') {
-        cls += ' is-pro'; title = 'Made Well Pro · active';
-        text = 'You have everything unlocked. Next payment around ' + fmtDate(sub.current_period_end) + '.';
+      const lastPay = s.last_payment && s.last_payment.status ? ' Last payment: ' + ({ COMPLETE: 'received', FAILED: 'failed', PENDING: 'pending', CANCELLED: 'cancelled' }[s.last_payment.status] || s.last_payment.status.toLowerCase()) + (s.last_payment.at ? ' on ' + fmtDate(s.last_payment.at) : '') + '.' : '';
+      const help = s.recovery ? ' ' + (s.recovery.steps || []).join(' ') : '';
+      if (s.state === 'past_due') {
+        cls += ' is-hot'; title = 'Made Well Pro · Past Due';
+        text = (s.recovery ? s.recovery.title + '. ' : 'Your last payment did not go through. ') + 'You keep Pro until ' + fmtDate(s.grace_ends_at) + '.' + lastPay + help;
+        act = '<button type="button" class="btn small" data-a="manage">Manage subscription</button>';
+      } else if (s.state === 'suspended') {
+        cls += ' is-hot'; title = 'Made Well Pro · Suspended';
+        text = (s.recovery ? s.recovery.title + '. ' : 'Pro is paused. ') + lastPay + help;
+        act = '<button type="button" class="btn" data-a="sub">' + CROWN('on-gold') + ' Subscribe again · ' + esc(money(s.price)) + '/month</button>';
+      } else if (s.pro && sub.source === 'payfast' && sub.status === 'active') {
+        cls += ' is-pro'; title = 'Made Well Pro · Active';
+        text = 'You have everything unlocked. Next payment around ' + fmtDate(s.next_billing || sub.current_period_end) + '.' + lastPay;
+        act = '<button type="button" class="btn small ghost-btn" data-a="manage">Manage subscription</button>';
       } else if (s.pro && sub.source === 'payfast') {
-        cls += ' is-pro'; title = 'Made Well Pro · ends ' + fmtDate(sub.current_period_end);
+        cls += ' is-pro'; title = 'Made Well Pro · Cancelled, ends ' + fmtDate(sub.current_period_end);
         text = 'Your subscription won’t renew. You keep everything until then.';
         act = '<button type="button" class="btn small" data-a="sub">Restart Pro</button>';
       } else if (s.pro && sub.lifetime) {
@@ -310,6 +321,7 @@
         const a = b.dataset.a;
         if (a === 'up') openPaywall({ reason: s.trial.used ? 'doc' : 'upgrade' });
         else if (a === 'sub') startCheckout(b, null);
+        else if (a === 'manage') openManage();
         else if (a === 'cancel') {
           if (!confirm('Cancel Made Well Pro? You keep Pro until ' + fmtDate(sub.current_period_end) + ', and you won’t be charged again.')) return;
           b.disabled = true; b.textContent = 'Cancelling…';
@@ -343,6 +355,7 @@
     const msg = (t, err) => { const m = card.querySelector('.pw-msg'); m.hidden = !t; m.className = 'pw-msg ' + (err ? 'err' : 'ok'); m.textContent = t || ''; };
     const ends = fmtDate(sub.current_period_end);
     const goPro = { label: 'Go Pro · ' + money(s.price) + '/month', cls: 'btn', fn: () => { close(); openPaywall({ reason: 'upgrade' }); } };
+    if (s.state === 'suspended') { frame('Pro is paused', '<p class="pw-sub">' + esc((s.recovery && s.recovery.steps || []).join(' ')) + '</p>', [{ label: 'Subscribe again · ' + money(s.price) + '/month', cls: 'btn', fn: (b) => startCheckout(b, card.querySelector('.pw-msg')) }, { label: 'Close', cls: 'pw-later', fn: close }]); return; }
     if (!s.pro) { frame('Your subscription', '<p class="pw-sub">You are on the free plan, so there is nothing to cancel.</p>', [goPro, { label: 'Close', cls: 'pw-later', fn: close }]); return; }
     if (sub.source === 'promo') {
       frame('Your subscription', '<p class="pw-sub">You have Pro through promo code <b>' + esc(sub.promo_code || '') + '</b>' + (sub.lifetime ? ', with no end date.' : ', until ' + esc(ends) + '.') + ' You are not being charged, so there is nothing to cancel.</p>', [].concat(sub.lifetime ? [] : [{ label: 'Keep Pro after that · ' + money(s.price) + '/month', cls: 'btn', fn: (b) => startCheckout(b, card.querySelector('.pw-msg')) }], [{ label: 'Close', cls: 'pw-later', fn: close }]));
@@ -352,7 +365,7 @@
       frame('Your subscription', '<p class="pw-sub">Your subscription is cancelled and will not renew. You keep Pro until <b>' + esc(ends) + '</b>.</p>', [{ label: 'Restart Pro · ' + money(s.price) + '/month', cls: 'btn', fn: (b) => startCheckout(b, card.querySelector('.pw-msg')) }, { label: 'Close', cls: 'pw-later', fn: close }]);
       return;
     }
-    const first = () => frame('Your subscription', '<p class="pw-sub"><b>Made Well Pro</b>, ' + esc(money(s.price)) + ' a month. Next payment around <b>' + esc(ends) + '</b>.</p><p class="fine">You can cancel at any time. See our <a href="refund-policy.html">Refund Policy</a>.</p>', [{ label: 'Keep my subscription', cls: 'btn', fn: close }, { label: 'Cancel subscription', cls: 'pw-later', fn: second }]);
+    const first = () => frame('Your subscription', '<p class="pw-sub"><b>Made Well Pro</b>, ' + esc(money(s.price)) + ' a month. ' + (s.state === 'past_due' ? 'Your last payment did not go through. ' + esc((s.recovery && s.recovery.steps || []).join(' ')) : 'Next payment around <b>' + esc(ends) + '</b>.') + '</p><p class="fine">You can cancel at any time. See our <a href="refund-policy.html">Refund Policy</a>.</p>', [{ label: 'Keep my subscription', cls: 'btn', fn: close }, { label: 'Cancel subscription', cls: 'pw-later', fn: second }]);
     const second = () => frame('Cancel Made Well Pro?', '<p class="pw-sub">You keep Pro until <b>' + esc(ends) + '</b>, the end of the month you have paid for, and you will not be charged again.</p>', [{ label: 'Keep my subscription', cls: 'btn', fn: close }, { label: 'Yes, cancel it', cls: 'pw-later', fn: async (b) => {
       b.disabled = true; b.textContent = 'Cancelling…';
       try { await MWAuth.api('/api/billing/cancel', { method: 'POST', body: '{}' }); changed(); frame('Subscription cancelled', '<p class="pw-sub">Done. You keep Pro until <b>' + esc(ends) + '</b> and you will not be charged again.</p>', [{ label: 'Close', cls: 'btn', fn: close }]); }
