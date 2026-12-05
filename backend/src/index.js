@@ -13,6 +13,9 @@ import { docsRouter } from './routes/docs.js';
 import { companyDocsRouter } from './routes/companyDocs.js';
 import { alertsRouter } from './routes/alerts.js';
 import { billingRouter } from './routes/billing.js';
+import { notificationsRouter } from './routes/notifications.js';
+import { complianceRouter } from './routes/compliance.js';
+import { eventsRouter } from './routes/events.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -51,6 +54,9 @@ app.use('/api', docsRouter);
 app.use('/api', companyDocsRouter);
 app.use('/api', alertsRouter);
 app.use('/api', billingRouter);
+app.use('/api', notificationsRouter);
+app.use('/api', complianceRouter);
+app.use('/api', eventsRouter);
 
 app.use((err, _req, res, _next) => {
   console.error(err);

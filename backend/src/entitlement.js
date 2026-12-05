@@ -8,19 +8,16 @@
  * The free trial document is simply the first document the person ever saved a fill-in for.
  */
 import { supabase } from './supabase.js';
+import { effectiveState } from './lib/subscriptionState.js';
 
 export const PRICE = 199; // rand per month. Change it here and everything (PayFast, the paywall, the admin page) follows.
 export const PRICE_TEXT = PRICE.toFixed(2);
-const GRACE_MS = 2 * 864e5; // PayFast's monthly notification can arrive a day late; don't lock paying people out meanwhile
 
+/** Delegates to the subscription state machine (lib/subscriptionState.js): active, past_due (grace), suspended, cancelled. */
 export function isProRow(row, now = Date.now()) {
-  if (!row) return false;
-  if (row.status !== 'active' && row.status !== 'cancelled') return false;
-  if (!row.current_period_end) return row.source === 'promo' && row.status === 'active'; // free with no end date
-  const end = new Date(row.current_period_end).getTime();
-  const grace = row.source === 'payfast' && row.status === 'active' ? GRACE_MS : 0;
-  return end + grace > now;
+  return effectiveState(row, now).pro;
 }
+export const subscriptionInfo = (row, now = Date.now()) => effectiveState(row, now);
 
 export async function getSubscription(userId) {
   const { data, error } = await supabase.from('subscriptions').select('*').eq('user_id', userId).maybeSingle();
@@ -127,7 +124,7 @@ export async function isPro(userId) {
 
 /** Every user id that currently has Pro (used by the daily alert emails). */
 export async function proUserIds() {
-  const { data, error } = await supabase.from('subscriptions').select('*').in('status', ['active', 'cancelled']).limit(20000);
+  const { data, error } = await supabase.from('subscriptions').select('*').in('status', ['active', 'cancelled', 'past_due']).limit(20000);
   if (error) throw error;
   return new Set((data || []).filter((r) => isProRow(r)).map((r) => r.user_id));
 }

@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { supabase } from '../supabase.js';
 import { getTendersForAlerts } from './tenders.js';
 import { isPro, proUserIds, PRO_REQUIRED } from '../entitlement.js';
+import { saveSnapshots } from '../lib/snapshots.js';
 
 export const alertsRouter = Router();
 const MAX_PER_DAY = 10;
@@ -16,6 +17,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sastDate = (d = new Date()) => new Date(d.getTime() + 2 * 3600e3).toISOString().slice(0, 10); // South Africa = UTC+2, no DST
 const front = () => (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+/** The link in an email goes straight to ONE tender: the tenders page opens it on arrival (see frontend/tenders.js). */
+export const tenderLink = (f, ocid) => `${f}/tenders?ocid=${encodeURIComponent(ocid)}&from=alert`;
 
 function cleanPrefs(b = {}) {
   const lower = (a) => (Array.isArray(a) ? a : []).map((x) => String(x).trim().toLowerCase());
@@ -64,7 +67,7 @@ function buildDigest(picks, p, base, test) {
     const d = daysLeft(t.closingDate);
     const left = d == null ? '' : d <= 0 ? 'Closes today' : d === 1 ? 'Closes tomorrow' : `${d} days left`;
     const meta = [t.buyer, t.province, t.category && t.category[0].toUpperCase() + t.category.slice(1)].filter(Boolean).map(esc).join(' · ');
-    const link = esc(`${f}/tenders?ocid=${encodeURIComponent(t.ocid)}`);
+    const link = esc(tenderLink(f, t.ocid));
     return `<tr><td style="padding:16px 0;border-bottom:1px solid #e8e3d6">
       <a href="${link}" style="color:#0a4fb3;font-weight:700;font-size:16px;text-decoration:underline">${esc(t.title)}</a>
       <div style="color:#667;font-size:13px;margin-top:3px">${meta}</div>
@@ -82,7 +85,7 @@ function buildDigest(picks, p, base, test) {
     </td></tr>
     <tr><td style="padding:14px 24px 22px;color:#889;font-size:12px;line-height:1.5;border-top:1px solid #eee">You get at most one email a day, with up to ${MAX_PER_DAY} tenders. <a href="${esc(prefs)}" style="color:#889">Change your preferences</a> · <a href="${esc(unsub)}" style="color:#889">Unsubscribe</a></td></tr>
   </table></div>`;
-  const text = [`${n} new tender${n === 1 ? '' : 's'} match your preferences`, '', ...picks.flatMap((t) => [t.title, `  ${[t.buyer, t.province].filter(Boolean).join(' · ')}`, `  Closes ${dayFmt(t.closingDate)}`, `  View tender: ${f}/tenders?ocid=${encodeURIComponent(t.ocid)}`, '']), `Change preferences: ${prefs}`, `Unsubscribe: ${unsub}`].join('\n');
+  const text = [`${n} new tender${n === 1 ? '' : 's'} match your preferences`, '', ...picks.flatMap((t) => [t.title, `  ${[t.buyer, t.province].filter(Boolean).join(' · ')}`, `  Closes ${dayFmt(t.closingDate)}`, `  View tender: ${tenderLink(f, t.ocid)}`, '']), `Change preferences: ${prefs}`, `Unsubscribe: ${unsub}`].join('\n');
   return { subject, html, text, unsub };
 }
 
@@ -90,6 +93,7 @@ async function sendDigest(p, picks, base, test = false) {
   const key = process.env.RESEND_API_KEY;
   if (!key || !front()) { console.warn('Alerts not sent: RESEND_API_KEY or FRONTEND_URL missing'); return false; }
   if (!p.email) return false;
+  await saveSnapshots(picks); // keep a copy first, so every link in this email still opens its tender after a server restart
   const { subject, html, text, unsub } = buildDigest(picks, p, base, test);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -108,9 +112,15 @@ alertsRouter.get('/account/alerts', requireAuth, async (req, res) => {
     const { data, error } = await supabase.from('tender_alert_prefs').select('enabled, categories, provinces, keywords, last_sent_on').eq('user_id', req.user.id).maybeSingle();
     if (error) throw error;
     const prefs = data || DEFAULTS;
-    let matches = null;
-    try { matches = rank(await getTendersForAlerts(), cleanPrefs(prefs)).length; } catch (_) {}
-    res.json({ ok: true, prefs, matches, maxPerDay: MAX_PER_DAY });
+    let matches = null, newMatches = null;
+    try {
+      const all = rank(await getTendersForAlerts(), cleanPrefs(prefs));
+      matches = all.length;
+      const { data: sent } = await supabase.from('tender_alert_sent').select('ocid').eq('user_id', req.user.id).limit(5000);
+      const seen = new Set((sent || []).map((r) => r.ocid));
+      newMatches = all.filter((t) => !seen.has(t.ocid)).length; // matches we have not emailed yet, as opposed to ones you were already told about
+    } catch (_) {}
+    res.json({ ok: true, prefs, matches, newMatches, maxPerDay: MAX_PER_DAY });
   } catch (err) {
     console.error('[alerts get]', err.message);
     res.status(500).json({ ok: false, error: 'Could not load your alert settings. Run backend/sql/tender_alerts.sql in Supabase.' });
@@ -213,4 +223,4 @@ async function cron(req, res) {
 alertsRouter.get('/cron/alerts', cron);
 alertsRouter.post('/cron/alerts', cron);
 
-export const _test = { cleanPrefs, score, rank, buildDigest, sastDate };
+export const _test = { cleanPrefs, score, rank, buildDigest, sastDate, tenderLink };

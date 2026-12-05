@@ -14,6 +14,8 @@ import { promisify } from 'util';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { search as runSearch, suggest as runSuggest } from '../lib/search.js';
+import { saveSnapshots, loadSnapshot as loadTenderCopy } from '../lib/snapshots.js';
 
 const execFileAsync = promisify(execFile);
 const router = Router();
@@ -313,7 +315,6 @@ function shapeRelease(r) {
     documents: docs,
     documentCount: docs.length,
     releaseId: r.id || null,
-    sourceUrl: 'https://www.etenders.gov.za/',
   };
 }
 
@@ -495,57 +496,12 @@ async function expandFill(mode = 'full') {
   }
 }
 
-const rank = (s) => (s.status === 'closed' ? 1 : 0);
 const pubKey = (s) => s.published || s.openingDate || '';
 
-function filterSort(list, { q, qany, statusFilter, category, province, sort }) {
+/** Serialise the whole list (status is evaluated now) and run the search (see lib/search.js). */
+function filterSort(list, params) {
   const now = Date.now();
-  let out = list.map((it) => serialize(it, now));
-  if (qany) {
-    // whole-word match on the tender title, e.g. "ICT|software|computer" (so "ICT" does not match "district")
-    const alts = String(qany).split('|').map((w) => w.trim()).filter(Boolean).slice(0, 12).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (alts.length) {
-      const re = new RegExp('\\b(' + alts.join('|') + ')\\b', 'i');
-      out = out.filter((t) => re.test(t.title || ''));
-    }
-  }
-  if (q) {
-    const qq = q.toLowerCase();
-    out = out.filter(
-      (t) =>
-        (t.title && t.title.toLowerCase().includes(qq)) ||
-        (t.description && t.description.toLowerCase().includes(qq)) ||
-        (t.buyer && t.buyer.toLowerCase().includes(qq)) ||
-        (t.province && t.province.toLowerCase().includes(qq)) ||
-        (t.id && String(t.id).toLowerCase().includes(qq))
-    );
-  }
-  if (statusFilter === 'open') out = out.filter((t) => t.status === 'open');
-  else if (statusFilter === 'closed') out = out.filter((t) => t.status === 'closed');
-  if (category) out = out.filter((t) => (t.category || '').toLowerCase().includes(category));
-  if (province) out = out.filter((t) => (t.province || '').toLowerCase() === province);
-
-  if (sort === 'newest') {
-    // purely by publish date, newest first
-    out.sort((a, b) => pubKey(b).localeCompare(pubKey(a)));
-  } else if (sort === 'closing') {
-    // open tenders by closing soonest; closed ones last, most recently closed first
-    out.sort((a, b) => {
-      if (rank(a) !== rank(b)) return rank(a) - rank(b);
-      const ac = a.closingDate || '', bc = b.closingDate || '';
-      if (a.status === 'closed') return bc.localeCompare(ac);
-      if (!ac) return 1;
-      if (!bc) return -1;
-      return ac.localeCompare(bc);
-    });
-  } else {
-    // default "recommended": OPEN first (newest published first), then closed (newest first)
-    out.sort((a, b) => {
-      if (rank(a) !== rank(b)) return rank(a) - rank(b);
-      return pubKey(b).localeCompare(pubKey(a));
-    });
-  }
-  return out;
+  return runSearch(list.map((it) => serialize(it, now)), params, now);
 }
 
 async function ensureStore() {
@@ -591,6 +547,27 @@ setTimeout(() => {
   ensureStore().catch((e) => console.error('[tenders] warm', e.message));
 }, 1500);
 
+const str = (v, n = 80) => String(v ?? '').trim().slice(0, n);
+function parseParams(query) {
+  return {
+    q: str(query.q, 120),
+    qany: String(query.qany || '').slice(0, 200),
+    statusFilter: str(query.status, 10).toLowerCase(),
+    category: str(query.category, 20).toLowerCase(),
+    province: str(query.province, 30).toLowerCase(),
+    sort: str(query.sort, 12) || 'recommended',
+    buyer: str(query.buyer, 80),
+    method: str(query.method, 40),
+    briefing: ['required', 'compulsory'].includes(query.briefing) ? query.briefing : '',
+    hasDocs: query.hasDocs === '1' || query.hasDocs === 'true',
+    closeFrom: str(query.closeFrom, 10), closeTo: str(query.closeTo, 10),
+    pubFrom: str(query.pubFrom, 10), pubTo: str(query.pubTo, 10),
+    minValue: query.minValue, maxValue: query.maxValue,
+    cidb: str(query.cidb, 2),
+    exact: query.exact === '1' || query.exact === 'true',
+  };
+}
+
 router.get('/tenders', async (req, res) => {
   const started = Date.now();
   try {
@@ -604,16 +581,11 @@ router.get('/tenders', async (req, res) => {
       });
     }
 
-    const q = (req.query.q || '').trim();
-    const qany = String(req.query.qany || '').slice(0, 200);
-    const statusFilter = (req.query.status || '').toLowerCase();
-    const category = (req.query.category || '').toLowerCase();
-    const province = (req.query.province || '').toLowerCase();
+    const params = parseParams(req.query);
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(50, Math.max(5, parseInt(req.query.pageSize, 10) || 20));
-    const sort = req.query.sort || 'recommended';
 
-    const list = filterSort(Array.from(store.byOcid.values()), { q, qany, statusFilter, category, province, sort });
+    const { items: list, expanded, corrected } = filterSort(Array.from(store.byOcid.values()), params);
     const total = list.length;
     const start = (page - 1) * pageSize;
     const items = list.slice(start, start + pageSize);
@@ -631,8 +603,6 @@ router.get('/tenders', async (req, res) => {
       cacheAgeSec: Math.round(cacheAge() / 1000),
       storeSize: store.byOcid.size,
       newestPublished: newest || null,
-      windowsTried: store.windowsTried,
-      windowsOk: store.windowsOk,
       ms: Date.now() - started,
       partial: store.byOcid.size < 50,
       warning:
@@ -640,15 +610,15 @@ router.get('/tenders', async (req, res) => {
           ? 'Still building the tender list — refresh in a minute for more results.'
           : undefined,
       provinces: SA_PROVINCES,
+      expanded,   // extra words we also searched for (synonyms), shown to the person
+      corrected,  // { from, to } when a typo was fixed using words that really exist in the tenders
       items,
-      source: 'National Treasury eTenders OCDS API',
-      license: 'Open Data Commons PDDL',
     });
   } catch (err) {
     console.error('[tenders]', err.message);
     // Last resort: if we have any cache, serve it (open + newest first)
     if (store.byOcid.size) {
-      const items = filterSort(Array.from(store.byOcid.values()), { sort: 'recommended' }).slice(0, 20);
+      const items = filterSort(Array.from(store.byOcid.values()), { sort: 'recommended' }).items.slice(0, 20);
       return res.json({
         ok: true,
         total: store.byOcid.size,
@@ -657,7 +627,6 @@ router.get('/tenders', async (req, res) => {
         cache: 'error-fallback',
         items,
         ms: Date.now() - started,
-        source: 'National Treasury eTenders OCDS API',
       });
     }
     res.status(502).json({
@@ -666,6 +635,15 @@ router.get('/tenders', async (req, res) => {
       ms: Date.now() - started,
     });
   }
+});
+
+/** Type-ahead: buyers and words that really occur in the tenders. Cheap, cached for a minute by the browser. */
+router.get('/tenders/suggest', async (req, res) => {
+  try {
+    if (!store.byOcid.size) await ensureStore();
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ ok: true, ...runSuggest(Array.from(store.byOcid.values()), String(req.query.q || '').slice(0, 60)) });
+  } catch (_) { res.json({ ok: true, buyers: [], terms: [] }); }
 });
 
 /** Open tenders in a light form, for sitemap.xml (read by the Cloudflare Worker). */
@@ -687,17 +665,29 @@ router.get('/tenders-sitemap', async (_req, res) => {
   }
 });
 
+/**
+ * One tender, for links (alert emails, WhatsApp shares, saved tenders).
+ * Order: the live list -> the saved copy in Supabase (survives restarts) -> wait for the list to fill, then look again.
+ * "503 retry" means "still starting up", never "gone": the page keeps waiting instead of dropping to the list.
+ */
 router.get('/tenders/:ocid', async (req, res) => {
   try {
-    await ensureStore();
     const ocid = decodeURIComponent(req.params.ocid);
-    const found = store.byOcid.get(ocid);
-    // Still warming up after a restart? Say "try again" (503), not "gone" (404), so Google keeps the page.
-    if (!found && store.byOcid.size < 50) return res.status(503).set('Retry-After', '120').json({ ok: false, error: 'Tender list is still loading', retry: true });
+    if (!/^[A-Za-z0-9._:-]{3,120}$/.test(ocid)) return res.status(400).json({ ok: false, error: 'Bad tender reference' });
+    let found = store.byOcid.get(ocid);
+    let from = 'live';
+    if (!found) { const snap = await loadTenderCopy(ocid); if (snap) { found = snap; from = 'saved'; } }
+    if (!found) {
+      await ensureStore();
+      found = store.byOcid.get(ocid);
+      if (!found && store.byOcid.size < 50) return res.status(503).set('Retry-After', '20').json({ ok: false, error: 'Tender list is still loading', retry: true });
+    }
     if (!found) return res.status(404).json({ ok: false, error: 'Tender not found' });
-    res.json({ ok: true, item: serialize(found) });
+    if (from === 'live') saveSnapshots([found]); // fire and forget: so this link still works after the next restart
+    res.json({ ok: true, item: serialize(found), from });
   } catch (err) {
-    res.status(502).json({ ok: false, error: 'Could not load tender detail' });
+    console.error('[tender detail]', err.message);
+    res.status(502).json({ ok: false, error: 'Could not load tender detail', retry: true });
   }
 });
 
@@ -708,4 +698,5 @@ export async function getTendersForAlerts() {
   return Array.from(store.byOcid.values()).map((t) => serialize(t, now));
 }
 
+export { serialize };
 export { router as tendersRouter };

@@ -6,6 +6,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { supabase } from '../supabase.js';
 import { adminRouter } from './admin.js';
 import { buildSubscription, cancelPayfastSubscription } from '../payfast.js';
+import { notify } from './notifications.js';
+import { effectiveState, recoveryFor } from '../lib/subscriptionState.js';
 import { PRICE, getSubscription, getTrialDoc, isProRow, checkDocAccess, checkDownload, getFreeDownload, peekExport, recordExport, getFreeExport, PRO_REQUIRED } from '../entitlement.js';
 
 export const billingRouter = Router();
@@ -25,6 +27,19 @@ function publicSub(sub) {
   };
 }
 
+/** The v21 account view: one of Active / Past Due / Suspended / Cancelled, decided on the server (the browser only displays it). */
+function stateView(sub) {
+  const info = effectiveState(sub);
+  const payfast = !!sub && sub.source === 'payfast';
+  return {
+    state: info.state, state_reason: info.reason, grace_ends_at: info.graceEndsAt,
+    next_billing: payfast && info.state === 'active' ? info.periodEnd : null,   // when the next payment is due (PayFast bills monthly)
+    last_payment: sub ? { at: sub.last_paid_at || null, status: sub.last_payment_status || (sub.last_paid_at ? 'COMPLETE' : null) } : null,
+    can_cancel: payfast && (sub.status === 'active' || sub.status === 'past_due'),
+    recovery: recoveryFor(info),
+  };
+}
+
 // GET /api/billing/status[?ocid=..&doc_url=..]
 billingRouter.get('/billing/status', requireAuth, async (req, res) => {
   try {
@@ -34,7 +49,7 @@ billingRouter.get('/billing/status', requireAuth, async (req, res) => {
     const dl = pro ? null : await getFreeDownload(req.user.id);
     const ex = pro ? null : await getFreeExport(req.user.id);
     const out = {
-      ok: true, price: PRICE, pro, subscription: publicSub(sub),
+      ok: true, price: PRICE, pro, subscription: publicSub(sub), ...stateView(sub),
       download: { used: !!(dl || ex) }, export: { used: !!(dl || ex) },
       trial: { used: !!trial, doc: trial ? { ocid: trial.ocid, doc_url: trial.doc_url, doc_title: trial.doc_title } : null },
     };
@@ -120,7 +135,7 @@ billingRouter.post('/billing/redeem', requireAuth, async (req, res) => {
 billingRouter.post('/billing/cancel', requireAuth, async (req, res) => {
   try {
     const sub = await getSubscription(req.user.id);
-    if (!sub || sub.source !== 'payfast' || sub.status !== 'active') return res.status(400).json({ ok: false, error: 'There is no active subscription to cancel.' });
+    if (!sub || sub.source !== 'payfast' || !['active', 'past_due'].includes(sub.status)) return res.status(400).json({ ok: false, error: 'There is no active subscription to cancel.' });
     if (sub.payfast_token) {
       const ok = await cancelPayfastSubscription(sub.payfast_token);
       if (!ok) return res.status(502).json({ ok: false, error: 'We could not cancel it automatically. You can cancel from your PayFast account, or email us and we will do it straight away.' });
@@ -132,6 +147,45 @@ billingRouter.post('/billing/cancel', requireAuth, async (req, res) => {
     res.status(500).json({ ok: false, error: 'Could not cancel. Please try again.' });
   }
 });
+
+// GET /api/billing/history -> the payments and notices we recorded for this person (newest first)
+billingRouter.get('/billing/history', requireAuth, async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('payments').select('id, payment_status, amount_gross, pf_payment_id, created_at')
+      .eq('user_id', req.user.id).order('created_at', { ascending: false }).limit(60);
+    if (error) throw error;
+    res.json({ ok: true, items: data || [] });
+  } catch (err) {
+    console.error('[billing history]', err.message);
+    res.json({ ok: true, items: [], needs_sql: true }); // table not created yet: show an empty list, not an error
+  }
+});
+
+// Cron (once an hour is plenty): make the stored status match reality and tell people.
+//   a paid month ran out and no payment arrived -> Past Due; grace over -> Suspended (Pro off). A later COMPLETE payment turns it back on.
+async function runSubscriptionSweep(now = Date.now()) {
+  const { data, error } = await supabase.from('subscriptions').select('*').eq('source', 'payfast').in('status', ['active', 'past_due']).limit(5000);
+  if (error) throw error;
+  let toPastDue = 0, toSuspended = 0;
+  for (const row of data || []) {
+    const info = effectiveState(row, now);
+    const patch = info.state === 'suspended' ? { status: 'suspended' } : info.state === 'past_due' && row.status === 'active' ? { status: 'past_due' } : null;
+    if (!patch) continue;
+    const { error: e } = await supabase.from('subscriptions').update({ ...patch, updated_at: new Date(now).toISOString() }).eq('user_id', row.user_id).eq('status', row.status);
+    if (e) { console.error('[sub sweep]', row.user_id, e.message); continue; }
+    if (patch.status === 'suspended') { toSuspended++; await notify(row.user_id, { kind: 'subscription_suspended', title: 'Pro is paused', body: 'We have not received your payment. Your data is safe. Subscribe again to switch Pro back on.', link: 'dashboard.html', dedupeKey: 'sub-suspended:' + (row.current_period_end || 'x') }); }
+    else { toPastDue++; await notify(row.user_id, { kind: 'payment_overdue', title: 'Your Pro payment is overdue', body: 'You keep Pro for a few days. Please check your card on PayFast.', link: 'dashboard.html', dedupeKey: 'sub-overdue:' + (row.current_period_end || 'x') }); }
+  }
+  return { checked: (data || []).length, toPastDue, toSuspended };
+}
+async function subscriptionsCron(req, res) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || (req.get('x-cron-secret') || req.query.key) !== secret) return res.status(401).json({ error: 'Unauthorized' });
+  try { res.json({ ok: true, ...(await runSubscriptionSweep()) }); } catch (e) { console.error('[sub sweep]', e.message); res.status(500).json({ ok: false, error: 'sweep failed' }); }
+}
+billingRouter.get('/cron/subscriptions', subscriptionsCron);
+billingRouter.post('/cron/subscriptions', subscriptionsCron);
+export { runSubscriptionSweep };
 
 // ---------------------------------------------------------------------------
 // Admin: promo codes + a quick look at subscribers  (protected by the existing admin password)

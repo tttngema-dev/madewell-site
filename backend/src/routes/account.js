@@ -97,36 +97,57 @@ router.get('/account/saved', requireAuth, async (req, res) => {
   }
 });
 
+const STATUSES = ['watching', 'applying', 'submitted', 'won', 'lost'];
+const CHECK_KEYS = /^[a-z0-9_]{1,40}$/;
+function cleanChecklist(c) {
+  const out = {};
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
+  for (const [k, v] of Object.entries(c).slice(0, 40)) if (CHECK_KEYS.test(k)) out[k] = !!v;
+  return out;
+}
+
+// Saving the same tender twice never makes two rows (unique user+ocid) and never resets the status, notes or checklist.
 router.post('/account/saved', requireAuth, async (req, res) => {
   try {
-    const { ocid, title, buyer, closing_date, status, documents } = req.body || {};
-    if (!ocid) return res.status(400).json({ ok: false, error: 'ocid required' });
-    const row = {
-      user_id: req.user.id,
-      ocid,
-      title: title || null,
-      buyer: buyer || null,
-      closing_date: closing_date || null,
-      status: status || 'watching',
-    };
-    // Keep the tender's document list so the dashboard can open them later.
+    const { ocid, title, buyer, closing_date, status, documents, province, ref_no, notes, checklist, reminder_days } = req.body || {};
+    if (!ocid || typeof ocid !== 'string' || ocid.length > 120) return res.status(400).json({ ok: false, error: 'ocid required' });
     const docs = Array.isArray(documents)
       ? documents.slice(0, 100).filter((d) => d && d.url).map((d) => ({
           id: d.id ?? null, title: String(d.title || 'Document').slice(0, 300),
           url: String(d.url), format: d.format || '', datePublished: d.datePublished || null,
         }))
       : null;
-    let result = await supabase
-      .from('saved_tenders')
-      .upsert(docs ? { ...row, documents: docs } : row, { onConflict: 'user_id,ocid' })
-      .select()
-      .single();
-    // If the "documents" column hasn't been added yet (SQL not run), still save the tender.
-    if (result.error && docs && /documents/i.test(result.error.message || '')) {
-      result = await supabase.from('saved_tenders').upsert(row, { onConflict: 'user_id,ocid' }).select().single();
+    const { data: existing, error: exErr } = await supabase.from('saved_tenders').select('id').eq('user_id', req.user.id).eq('ocid', ocid).maybeSingle();
+    if (exErr) throw exErr;
+    const base = { title: title || null, buyer: buyer || null, closing_date: closing_date || null };
+    const extra = {};
+    if (province) extra.province = String(province).slice(0, 40);
+    if (ref_no) extra.ref_no = String(ref_no).slice(0, 80);
+    let result;
+    const tryWrite = async (withExtra) => {
+      const fields = { ...base, ...(withExtra ? extra : {}), ...(docs ? { documents: docs } : {}) };
+      if (existing) return supabase.from('saved_tenders').update(fields).eq('id', existing.id).eq('user_id', req.user.id).select().single();
+      const row = { user_id: req.user.id, ocid, ...fields, status: STATUSES.includes(status) ? status : 'watching' };
+      if (typeof notes === 'string') row.notes = notes.slice(0, 4000);
+      if (checklist) row.checklist = cleanChecklist(checklist);
+      if (Number.isInteger(reminder_days) && reminder_days >= 0 && reminder_days <= 60) row.reminder_days = reminder_days;
+      return supabase.from('saved_tenders').insert(row).select().single();
+    };
+    result = await tryWrite(true);
+    // Columns that arrive with v21_core.sql / documents may not exist yet: still save the tender.
+    if (result.error && /documents|province|ref_no|checklist|reminder_days/i.test(result.error.message || '')) {
+      result = await (async () => {
+        const fields = { ...base };
+        if (existing) return supabase.from('saved_tenders').update(fields).eq('id', existing.id).eq('user_id', req.user.id).select().single();
+        return supabase.from('saved_tenders').insert({ user_id: req.user.id, ocid, ...fields, status: STATUSES.includes(status) ? status : 'watching' }).select().single();
+      })();
+    }
+    if (result.error && result.error.code === '23505') { // two taps at once: the other one won, return that row
+      const { data } = await supabase.from('saved_tenders').select('*').eq('user_id', req.user.id).eq('ocid', ocid).maybeSingle();
+      if (data) return res.json({ ok: true, item: data, existing: true });
     }
     if (result.error) throw result.error;
-    res.json({ ok: true, item: result.data });
+    res.json({ ok: true, item: result.data, existing: !!existing });
   } catch (err) {
     console.error('[saved post]', err.message);
     res.status(500).json({ ok: false, error: err.message || 'Could not save tender' });
@@ -136,16 +157,29 @@ router.post('/account/saved', requireAuth, async (req, res) => {
 router.patch('/account/saved/:id', requireAuth, async (req, res) => {
   try {
     const id = req.params.id;
+    const b = req.body || {};
     const updates = {};
-    if (req.body.status != null) updates.status = req.body.status;
-    if (req.body.notes != null) updates.notes = req.body.notes;
-    const { data, error } = await supabase
-      .from('saved_tenders')
-      .update(updates)
-      .eq('id', id)
-      .eq('user_id', req.user.id)
-      .select()
-      .maybeSingle();
+    if (b.status != null) {
+      if (!STATUSES.includes(b.status)) return res.status(400).json({ ok: false, error: 'Unknown status' });
+      updates.status = b.status;
+    }
+    if (b.notes != null) updates.notes = String(b.notes).slice(0, 4000);
+    if (b.checklist != null) updates.checklist = cleanChecklist(b.checklist);
+    if (b.reminder_days !== undefined) {
+      if (b.reminder_days === null) updates.reminder_days = null;
+      else if (Number.isInteger(b.reminder_days) && b.reminder_days >= 0 && b.reminder_days <= 60) updates.reminder_days = b.reminder_days;
+      else return res.status(400).json({ ok: false, error: 'Reminder must be 0 to 60 days' });
+    }
+    if (!Object.keys(updates).length) return res.status(400).json({ ok: false, error: 'Nothing to update' });
+    updates.updated_at = new Date().toISOString();
+    let { data, error } = await supabase.from('saved_tenders').update(updates).eq('id', id).eq('user_id', req.user.id).select().maybeSingle();
+    if (error && /checklist|reminder_days|updated_at/i.test(error.message || '')) {
+      if (updates.checklist !== undefined && Object.keys(updates).every((k) => ['checklist', 'updated_at', 'reminder_days'].includes(k))) {
+        return res.status(500).json({ ok: false, needs_sql: true, error: 'Saving the checklist needs one more setup step: run backend/sql/v21_core.sql in Supabase.' });
+      }
+      delete updates.checklist; delete updates.reminder_days; delete updates.updated_at;
+      ({ data, error } = await supabase.from('saved_tenders').update(updates).eq('id', id).eq('user_id', req.user.id).select().maybeSingle());
+    }
     if (error) throw error;
     if (!data) return res.status(404).json({ ok: false, error: 'Not found' });
     res.json({ ok: true, item: data });
