@@ -71,7 +71,9 @@
     if (!s || s.length <= n) return s;
     return s.slice(0, n).replace(/\s+\S*$/, '') + '…';
   }
-  const tenderHref = (ocid) => 'tenders.html?ocid=' + encodeURIComponent(ocid);
+  // Cards link to the tender's own readable page (/tender/<title>--<id>) so search engines can follow them. A normal click still opens the side panel.
+  const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, ''); // same as slugify() in worker/index.js
+  const cardHref = (t) => '/tender/' + (slug(t.title) || 'tender') + '--' + encodeURIComponent(t.ocid);
 
   // ------------------------------------------------------------------ the address bar
   function urlFor(state, ocid) {
@@ -139,7 +141,8 @@
     const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, 40000);
     const results = $('#results'), meta = $('#meta');
     results.setAttribute('aria-busy', 'true');
-    if (!items.length) results.innerHTML = skeleton();
+    if (results.hasAttribute('data-ssr')) { /* the page arrived with a ready-made list: keep it on screen until the live one is ready */ }
+    else if (!items.length) results.innerHTML = skeleton();
     else results.classList.add('is-loading');
     meta.textContent = 'Searching…';
     const params = S.toApi(st); params.set('pageSize', String(PAGE_SIZE));
@@ -207,7 +210,7 @@
       const c = $('#empty-clear'); if (c) c.addEventListener('click', () => $('#clear-all').click());
       return;
     }
-    results.innerHTML = '';
+    results.innerHTML = ''; results.removeAttribute('data-ssr');
     items.forEach((t) => results.appendChild(cardFor(t)));
   }
 
@@ -226,7 +229,7 @@
     el.innerHTML = stamp +
       '<div class="buyer-head"><span class="buyer-name">' + esc(t.buyer || 'Buyer not listed') + '</span>' + statusBadge + '</div>' +
       '<div class="card-body">' +
-      '<h3><a class="card-link" href="' + esc(tenderHref(t.ocid)) + '">' + esc(t.title) + '</a></h3>' +
+      '<h3><a class="card-link" href="' + esc(cardHref(t)) + '">' + esc(t.title) + '</a></h3>' +
       (desc ? '<p class="card-desc">' + esc(desc) + '</p>' : '') +
       '<div class="chips">' + chips.join('') + '</div>' +
       '<div class="meta-line"><span class="closing ' + cls + '"><strong>' + esc(closingLabel(t.closingDate, t.status)) + '</strong>' + (t.closingDate ? ' · ' + esc(formatDate(t.closingDate)) : '') + '</span>' +

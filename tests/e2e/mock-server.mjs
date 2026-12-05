@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { search, suggest } from '../../backend/src/lib/search.js';
+import { listingCard } from '../../worker/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' };
@@ -25,7 +26,7 @@ export const TENDERS = Array.from({ length: 47 }, (_, i) => {
 });
 
 // knobs the tests can turn through POST /__ctl
-export const ctl = { detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], signedIn: false, searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null };
+export const ctl = { detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], signedIn: false, ssr: false, searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null };
 const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', ...headers }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +36,7 @@ export function start(port = 0) {
     const u = new URL(req.url, 'http://x');
     const p = u.pathname;
     if (req.method === 'OPTIONS') return json(res, 204, {}, { 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' });
-    if (p === '/__ctl') { const b = await readBody(req); if (b.reset) Object.assign(ctl, { detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null }); delete b.reset; Object.assign(ctl, b); return json(res, 200, ctl); } // reset first, then apply the other settings sent with it
+    if (p === '/__ctl') { const b = await readBody(req); if (b.reset) Object.assign(ctl, { ssr: false, detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null }); delete b.reset; Object.assign(ctl, b); return json(res, 200, ctl); } // reset first, then apply the other settings sent with it
     if (p === '/__state') return json(res, 200, ctl);
     if (p.startsWith('/api/')) {
       if (p === '/api/tenders') {
@@ -84,6 +85,11 @@ export function start(port = 0) {
     if (!fp.startsWith(root)) { res.writeHead(403); return res.end(); }
     if (!fs.existsSync(fp) && fs.existsSync(fp + '.html')) fp += '.html';
     if (!fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+    if (p === '/tenders' && !u.search && ctl.ssr) { // mimic the Worker: write the first tenders into the HTML of the plain page
+      const first = search(TENDERS, { statusFilter: 'all', sort: 'recommended' }, Date.now()).items.slice(0, 20);
+      const html = fs.readFileSync(fp, 'utf8').replace(/(<section id="results"[^>]*)>[\s\S]*?<\/section>/, (m, a) => a + ' data-ssr="1">' + first.map(listingCard).join('') + '</section>');
+      res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(html);
+    }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
     fs.createReadStream(fp).pipe(res);
   });
