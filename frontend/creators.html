@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Creator Partner Programme: Earn 50% | Made Well Tenders</title>
+  <meta name="description" content="Teach people about tenders? Share Made Well Tenders and earn 50% of every referred customer's first 30 days. Your own code, link and earnings dashboard." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://madewelll.co.za/creators" />
+  <link rel="icon" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="site.css" />
+  <link rel="stylesheet" href="creators.css" />
+  <script src="track.js"></script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="index.html" aria-label="Made Well home"><img src="logo.png" alt="Made Well" width="57" height="84" /></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">&#9776;</button>
+    <nav id="site-nav" class="site-nav" aria-label="Main">
+      <a href="tenders.html">Tenders</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="about.html">About</a>
+      <a href="login.html" class="nav-signin" data-auth="guest">Sign in</a>
+      <a class="btn small" href="signup.html" data-auth="guest">Get started free</a>
+      <a class="btn small" href="dashboard.html" data-auth="user" hidden>Dashboard</a>
+    </nav>
+  </header>
+  <div class="bulbs" aria-hidden="true"><i class="a"></i><i class="b"></i></div>
+
+  <main class="cr-wrap">
+    <section class="page-hero page">
+      <p class="eyebrow">Creator Partner Programme</p>
+      <h1>Share tenders. Earn 50%.</h1>
+      <p class="lead">If you teach people about tenders, procurement or starting a business, earn 50% of the first payment of every customer you send to Made Well Tenders. No minimum following needed.</p>
+    </section>
+
+    <section id="state" aria-live="polite"><p class="fine">Loading…</p></section>
+
+    <section class="cr-box" id="how">
+      <h2>How it works</h2>
+      <ol class="cr-steps">
+        <li><b>Apply and get your own code.</b> Choose a code such as TENDERWITHSAM. We approve creators by hand.</li>
+        <li><b>Share your link or code.</b> Your link remembers your referral for 30 days. People can also type your code when they create their account.</li>
+        <li><b>They go Pro (R199 a month).</b> You earn 50% (R99.50) of their first payment.</li>
+        <li><b>We pay you monthly.</b> Commission becomes payable 14 days after the customer's payment, once you have R200 or more approved.</li>
+      </ol>
+    </section>
+
+    <section class="cr-box cr-terms" id="terms">
+      <h2>Creator terms (summary)</h2>
+      <ul>
+        <li><b>Commission:</b> 50% of the customer's successful payments in their first 30 days, counted from their first successful payment. At R199 that is R99.50 once. Later monthly payments earn nothing.</li>
+        <li><b>Only real payments count.</b> A commission is created only after PayFast confirms the payment to our server.</li>
+        <li><b>One customer, one creator.</b> The first creator a customer is linked to keeps that customer. You cannot earn from your own subscription.</li>
+        <li><b>Refunds and chargebacks</b> reverse the matching commission. If it was already paid out, it can be taken off a later payout.</li>
+        <li><b>Payouts:</b> monthly by EFT, after a 14-day holding period, with a minimum of R200. Anything below R200 rolls over to the next month.</li>
+        <li><b>Say that it is an ad.</b> When you promote Made Well Tenders and earn from it, make that clear in your content, for example with #Ad or #Affiliate, as South African advertising rules require.</li>
+        <li><b>Be honest.</b> No misleading claims about guaranteed tenders or income.</li>
+        <li><b>Tax:</b> commissions are income. You are responsible for declaring them to SARS.</li>
+        <li>We may suspend a creator who breaks these terms, and we may change the programme with notice. Made Well decides in the case of a dispute.</li>
+      </ul>
+      <p class="fine">This summary is the programme's rules. It is not legal advice.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="sf-wrap"><div class="sf-brand"><a href="index.html"><img src="logo.png" alt="Made Well" /></a><p>Helping South African businesses find, prepare and win tenders.</p></div>
+    <nav aria-label="Made Well"><h4>Made Well</h4><ul><li><a href="about.html">About Made Well</a></li><li><a href="contact.html">Contact</a></li><li><a href="terms.html">Terms and Conditions</a></li></ul></nav></div></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="affiliate.js"></script>
+  <script src="creators.js"></script>
+</body>
+</html>

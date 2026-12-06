@@ -6,6 +6,7 @@ import { push } from './notify.js';
 import { PRICE_TEXT } from './entitlement.js';
 import { notify } from './routes/notifications.js';
 import { recordEvent } from './routes/events.js';
+import { recordAffiliateCommission, reverseAffiliateCommission } from './routes/affiliate.js';
 
 export const FEE_BO = '500.00'; // Beneficial ownership filing price (ZAR)
 export const FEE = '580.00'; // Company registration price (ZAR). Set here, never taken from the browser.
@@ -165,6 +166,7 @@ export async function handleSubscriptionItn(body, pairs) {
       try { await push('Pro payment failed', 'A subscriber payment failed (Past Due).'); } catch (_) { /* ignore */ }
       return;
     }
+    if (/REFUND|CHARGEBACK|REVERS/.test(status)) { await reverseAffiliateCommission(body.pf_payment_id || body.m_payment_id, status === 'CHARGEBACK' ? 'Chargeback' : 'Refunded'); return console.log('Subscription ITN', status, '- creator commission reversed if there was one:', userId); } // status names unverified: see docs/PAYFAST_NOTES.md
     if (status !== 'COMPLETE') return console.log('Subscription ITN status', status || '(none)', '- recorded, no change:', userId); // PENDING and anything unknown
 
     if (row && row.last_pf_payment_id && row.last_pf_payment_id === body.pf_payment_id) return console.log('Subscription ITN already processed', body.pf_payment_id);
@@ -183,6 +185,7 @@ export async function handleSubscriptionItn(body, pairs) {
     let { error } = await supabase.from('subscriptions').upsert({ ...base, last_payment_status: 'COMPLETE', last_failed_at: null }, { onConflict: 'user_id' });
     if (error && isMissingCol(error)) ({ error } = await supabase.from('subscriptions').upsert(base, { onConflict: 'user_id' }));
     if (error) { await undo(); return console.error('Subscription ITN: could not save. Supabase said:', error.message); }
+    await recordAffiliateCommission({ userId, paymentKey: body.pf_payment_id || body.m_payment_id, grossRand: body.amount_gross, paidAt: now }); // creator programme: 50% of a referred customer's first payment (never blocks the subscription)
     console.log('Subscription payment accepted:', userId, 'Pro until', end, wasTrouble ? '(recovered)' : '');
     await notify(userId, wasTrouble
       ? { kind: 'payment_recovered', title: 'Payment received. Pro is back on', body: 'Thank you. Your Pro access carries on as normal.', link: 'dashboard.html', dedupeKey: 'pay-ok:' + rec.dedupe }

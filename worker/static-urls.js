@@ -3,6 +3,7 @@ export const STATIC_URLS = [
  "/",
  "/tenders",
  "/pricing",
+ "/creators",
  "/services",
  "/register",
  "/beneficial-ownership",

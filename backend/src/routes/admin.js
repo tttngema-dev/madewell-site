@@ -33,7 +33,7 @@ trackRouter.post('/track', async (req, res) => {
 
 // ---------- password-protected admin API ----------
 const fails = new Map();
-function auth(req, res, next) {
+export function auth(req, res, next) {
   const ip = req.ip, f = fails.get(ip) || { n: 0, t: 0 };
   if (Date.now() - f.t > 6e5) f.n = 0;
   if (f.n >= 8) return res.status(429).json({ error: 'Too many attempts. Try again in 10 minutes.' });

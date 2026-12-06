@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { search, suggest } from '../../backend/src/lib/search.js';
 import { listingCard } from '../../worker/index.js';
+import { canAttribute, normalizeCode } from '../../backend/src/lib/affiliate.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' };
@@ -26,7 +27,7 @@ export const TENDERS = Array.from({ length: 47 }, (_, i) => {
 });
 
 // knobs the tests can turn through POST /__ctl
-export const ctl = { detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], signedIn: false, ssr: false, searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null };
+export const ctl = { aff: { creators: [], me: null, clicks: [], attributions: [], referred: [], applied: [] }, detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], signedIn: false, ssr: false, searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null };
 const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', ...headers }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,7 +37,7 @@ export function start(port = 0) {
     const u = new URL(req.url, 'http://x');
     const p = u.pathname;
     if (req.method === 'OPTIONS') return json(res, 204, {}, { 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' });
-    if (p === '/__ctl') { const b = await readBody(req); if (b.reset) Object.assign(ctl, { ssr: false, detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null }); delete b.reset; Object.assign(ctl, b); return json(res, 200, ctl); } // reset first, then apply the other settings sent with it
+    if (p === '/__ctl') { const b = await readBody(req); if (b.reset) Object.assign(ctl, { aff: { creators: [], me: null, clicks: [], attributions: [], referred: [], applied: [] }, ssr: false, detailFailures: 0, detailCalls: 0, delays: {}, saved: [], patches: [], logs: [], searchCalls: [], deleted: [], edits: [], notifs: [], comp: [], nprefs: {}, billing: null }); delete b.reset; Object.assign(ctl, b); return json(res, 200, ctl); } // reset first, then apply the other settings sent with it
     if (p === '/__state') return json(res, 200, ctl);
     if (p.startsWith('/api/')) {
       if (p === '/api/tenders') {
@@ -57,6 +58,12 @@ export function start(port = 0) {
         const t = TENDERS.find((x) => x.ocid === ocid);
         return t ? json(res, 200, { ok: true, item: t, from: 'live' }) : json(res, 404, { ok: false, error: 'Tender not found' });
       }
+      if (p === '/api/affiliate/lookup') { const c = normalizeCode(u.searchParams.get('code')); return json(res, 200, { ok: true, valid: !!ctl.aff.creators.find((x) => x.code === c && x.status === 'approved') }); }
+      if (p === '/api/affiliate/click' && req.method === 'POST') { const b = await readBody(req); ctl.aff.clicks.push(b.code); res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }); return res.end(); }
+      if (p === '/api/affiliate/attribute' && req.method === 'POST') { const b = await readBody(req); const a = ctl.aff.creators.find((x) => x.code === normalizeCode(b.code)); const v = canAttribute({ affiliate: a, user: { id: 'u1', email: 'me@example.org' }, alreadyReferred: ctl.aff.referred.includes('u1'), hasPaid: false }); ctl.aff.attributions.push({ code: b.code, source: b.source, ok: v.ok }); if (v.ok) ctl.aff.referred.push('u1'); return json(res, 200, { ok: true, attributed: v.ok, reason: v.reason }); }
+      if (p === '/api/affiliate/me' && req.method === 'GET') return json(res, 200, { ok: true, affiliate: ctl.aff.me, stats: ctl.aff.stats, terms: {} });
+      if (p === '/api/affiliate/me' && req.method === 'PATCH') { const b = await readBody(req); if (ctl.aff.me) ctl.aff.me.payout_details = b.payout_details; return json(res, 200, { ok: true }); }
+      if (p === '/api/affiliate/apply' && req.method === 'POST') { const b = await readBody(req); if (ctl.aff.creators.find((x) => x.code === normalizeCode(b.code))) return json(res, 409, { ok: false, error: 'That code is taken. Please choose another one.' }); ctl.aff.applied.push(b); ctl.aff.me = { code: normalizeCode(b.code), display_name: b.display_name, status: 'pending' }; return json(res, 200, { ok: true }); }
       if (p === '/api/account/saved' && req.method === 'GET') return json(res, ctl.signedIn ? 200 : 401, ctl.signedIn ? { ok: true, items: ctl.saved } : { ok: false });
       if (p === '/api/account/saved' && req.method === 'POST') { const b = await readBody(req); let row = ctl.saved.find((s) => s.ocid === b.ocid); if (!row) { row = { id: ctl.saved.length + 1, status: 'watching', ...b }; ctl.saved.push(row); } return json(res, 200, { ok: true, item: row }); }
       if (p.startsWith('/api/account/saved/ocid/')) { const o = decodeURIComponent(p.split('/').pop()); const row = ctl.saved.find((s) => s.ocid === o); return json(res, 200, { ok: true, saved: !!row, item: row || null }); }

@@ -49,6 +49,10 @@
         <label>Confirm password
           <input type="password" name="confirm" required autocomplete="new-password" minlength="8" />
         </label>
+        <label>Creator code <small>(optional)</small>
+          <input type="text" name="refcode" id="refcode" maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="If someone told you about us" />
+        </label>
+        <p id="refcode-msg" class="fine" aria-live="polite"></p>
         <p id="msg" class="form-msg" role="status" hidden></p>
         <button class="btn" type="submit">Create account</button>
       </form>
@@ -71,11 +75,25 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="auth.js"></script>
+  <script src="affiliate.js"></script>
   <script>
     const NEXT = MWAuth.safeNext(new URLSearchParams(location.search).get('next'));
     const LOGIN_HREF = 'login.html?next=' + encodeURIComponent(NEXT);
     document.querySelectorAll('a[href="login.html"]').forEach((a) => { a.href = LOGIN_HREF; });
+    // creator code: filled in from a creator's link, or typed here
+    (function () {
+      const box = document.getElementById('refcode'), note = document.getElementById('refcode-msg'); let seq = 0;
+      const known = window.MWRef && MWRef.get(); if (known) box.value = known.code;
+      async function check() {
+        const code = window.MWRef ? MWRef.normalize(box.value) : null; const n = ++seq;
+        if (!box.value.trim()) { note.textContent = ''; return; }
+        if (!code) { note.textContent = 'A creator code is 4 to 20 letters or numbers.'; return; }
+        try { const r = await fetch(MADEWELL.apiBase + '/api/affiliate/lookup?code=' + encodeURIComponent(code)).then((x) => x.json()); if (n !== seq) return; note.textContent = r.valid ? 'Creator code accepted ✓' : 'We do not recognise that code. You can still sign up without it.'; } catch (_) { note.textContent = ''; }
+      }
+      box.addEventListener('blur', check); if (box.value) check();
+    })();
     document.getElementById('form-signup').addEventListener('submit', async (e) => {
+      { const rc = document.getElementById('refcode'); const code = window.MWRef ? MWRef.normalize(rc.value) : null; if (code) MWRef.set(code, MWRef.get() && MWRef.get().code === code ? MWRef.get().source : 'code'); }
       e.preventDefault();
       const fd = new FormData(e.target);
       const email = fd.get('email');

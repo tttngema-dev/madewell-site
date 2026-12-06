@@ -35,6 +35,10 @@
   <h2>Where people stop</h2><div id="funnel"></div>
   <h2>Where visitors come from</h2><div id="sources" class="muted"></div>
   <h2>Recent visitors</h2><div class="wrap"><table class="tbl"><thead><tr><th>Last seen</th><th>Got as far as</th><th>Device</th><th>From</th></tr></thead><tbody id="visitors"></tbody></table></div>
+  <h2>Creators (affiliates)</h2>
+  <p class="muted">Approve creators, record payouts (needs R200 approved), and reverse a commission after a refund.</p>
+  <div class="wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Code</th><th>Status</th><th>Clicks / sign-ups / paid</th><th>Pending</th><th>Ready to pay</th><th>Paid</th><th>Pay to</th><th></th></tr></thead><tbody id="aff-rows"></tbody></table></div>
+  <p id="aff-err" class="muted"></p>
   <h2>Pro plan &amp; promo codes</h2>
   <div class="cards" id="pro-cards"></div>
   <p class="muted" id="pro-note"></p>
@@ -115,7 +119,7 @@ async function load() { loadPro(); try { render(await api('/api/admin/summary?ra
 function logout() { sessionStorage.removeItem('mw_admin'); key = ''; clearInterval(timer); $('#app').hidden = true; $('#login').hidden = false; }
 async function start() {
   try { localStorage.setItem('mw_internal', '1'); } catch (e) {}  // keep your own visits out of the statistics
-  $('#login').hidden = true; $('#app').hidden = false; await load(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) load(); }, 20000);
+  $('#login').hidden = true; $('#app').hidden = false; await load(); loadAff(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) load(); }, 20000);
 }
 $('#go').onclick = async () => {
   key = $('#pw').value; $('#err').textContent = '';
@@ -133,6 +137,27 @@ $('#regs').onchange = async (e) => {
   const ref = e.target.dataset.st; if (!ref) return;
   try { await api(`/api/admin/registration/${encodeURIComponent(ref)}/status`, { method: 'POST', body: JSON.stringify({ status: e.target.value }) }); last.registrations.find((x) => x.reference === ref).work = e.target.value; }
   catch (err) { alert('Could not save: ' + err.message); }
+};
+
+// ---- creators (affiliates)
+const money = (c) => 'R' + (c / 100).toFixed(2);
+async function loadAff() {
+  try {
+    const r = await api('/api/admin/affiliates'); $('#aff-err').textContent = r.items.length ? '' : 'No creators yet.';
+    $('#aff-rows').innerHTML = r.items.map((a) => { const s = a.stats, t = s && s.totals;
+      return `<tr><td>${esc(a.display_name)}<br><small>${esc(a.email || '')}</small></td><td>${esc(a.code)}</td><td>${esc(a.status)}</td>` +
+        `<td>${s ? `${s.clicks} / ${s.registrations} / ${s.paid_subscribers}` : '-'}</td><td>${t ? money(t.pending) : '-'}</td><td>${t ? money(t.approved) : '-'}</td><td>${t ? money(t.paid) : '-'}</td><td><small>${esc(a.payout_details || 'not given')}</small></td>` +
+        `<td>${a.status !== 'approved' ? `<button data-aff="${a.id}" data-st="approved">Approve</button>` : `<button data-aff="${a.id}" data-st="suspended">Suspend</button>`}` +
+        `${t && t.approved >= 20000 ? ` <button data-pay="${a.id}">Record payout</button>` : ''}</td></tr>`; }).join('');
+  } catch (e) { $('#aff-err').textContent = e.message; }
+}
+$('#aff-rows').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.aff) await api(`/api/admin/affiliates/${b.dataset.aff}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.st }) });
+    else if (b.dataset.pay) { const ref = prompt('Payment reference (e.g. the EFT reference). This marks all ready commissions as paid.'); if (!ref) return; const r = await api(`/api/admin/affiliates/${b.dataset.pay}/payout`, { method: 'POST', body: JSON.stringify({ reference: ref }) }); alert('Recorded ' + money(r.paid_cents) + ' as paid.'); }
+    loadAff();
+  } catch (err) { alert(err.message); }
 };
 if (key) start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('admin-sw.js', { scope: '/admin.html' }).catch(() => {});
