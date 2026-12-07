@@ -88,3 +88,15 @@ export function wikiNameUrl(name) {
   return 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=256&format=json&origin=*&gsrsearch=' + encodeURIComponent(String(name).slice(0, 120) + ' South Africa');
 }
 export const nameKey = (name) => 'name:' + String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 100);
+
+/** Likely website addresses for a buyer we have no list entry for. South African municipalities and agencies mostly use
+ *  their own name: "Msunduzi Local Municipality" -> msunduzi.gov.za. Several guesses, checked against the page afterwards. */
+export function guessHosts(name) {
+  const w = distinctive(name).slice(0, 3); if (!w.length) return [];
+  const one = w[0], out = [];
+  const bare = String(name).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((x) => x && !/^(the|of|local|district|metropolitan|municipality|muni|soc|ltd|pty|limited)$/.test(x)).slice(0, 3).join('');
+  const all = bare.length > one.length && bare.length <= 24 ? bare : w.join('');
+  const ext = /municipal|council|city of|district|metro|local/i.test(name) ? ['gov.za', 'org.za', 'co.za'] : ['gov.za', 'co.za', 'org.za'];
+  for (const e of ext) { out.push(one + '.' + e); if (all !== one) out.push(all + '.' + e); }
+  return [...new Set(out)].slice(0, 5);
+}

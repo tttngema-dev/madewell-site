@@ -28,3 +28,9 @@ test('by-name lookup only accepts a page about the same body', () => {
   assert.equal(wikiThumb(j, 'Unrelated Thing'), '');
   assert.equal(nameKey('City of  Tshwane!'), 'name:city of tshwane');
 });
+import { guessHosts } from '../src/lib/buyerLogos.js';
+test('guesses municipal website addresses from the name', () => {
+  assert.deepEqual(guessHosts('Msunduzi Local Municipality').slice(0, 3), ['msunduzi.gov.za', 'msunduzi.org.za', 'msunduzi.co.za']);
+  assert.ok(guessHosts('Mogale City Local Municipality').includes('mogalecity.gov.za'));
+  assert.deepEqual(guessHosts('The Presidency'), ['presidency.gov.za', 'presidency.co.za', 'presidency.org.za']);
+});
