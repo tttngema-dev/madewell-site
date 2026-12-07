@@ -143,11 +143,19 @@ $('#regs').onchange = async (e) => {
 };
 
 // ---- buyer logos
+async function logoPoll() {
+  const out = $('#logo-out');
+  try {
+    const r = await api('/api/admin/logos/warm');
+    if (r.running) { out.textContent = 'Working… ' + r.done + ' of ' + r.total + ' done, ' + r.found + ' found so far.'; setTimeout(logoPoll, 4000); return; }
+    $('#logo-go').disabled = false;
+    out.textContent = 'Saved ' + r.found + ' of ' + r.total + ' (' + Object.entries(r.bySource || {}).map(([k, v]) => v + ' from ' + k).join(', ') + '). Not found: ' + (r.missing.join(' | ') || 'none');
+  } catch (e) { out.textContent = 'Could not check progress: ' + (e.message || 'try again'); $('#logo-go').disabled = false; }
+}
 $('#logo-go').addEventListener('click', async () => {
-  const out = $('#logo-out'); out.textContent = 'Working… this can take a minute.'; $('#logo-go').disabled = true;
-  try { const r = await api('/api/admin/logos/warm', { method: 'POST' }); out.textContent = 'Saved ' + r.found + ' of ' + r.total + '. Not found: ' + (r.missing.join(', ') || 'none'); }
-  catch (e) { out.textContent = 'Could not finish: ' + (e.message || 'try again'); }
-  $('#logo-go').disabled = false;
+  $('#logo-go').disabled = true; $('#logo-out').textContent = 'Starting…';
+  try { await api('/api/admin/logos/warm', { method: 'POST' }); setTimeout(logoPoll, 2500); }
+  catch (e) { $('#logo-out').textContent = 'Could not start: ' + (e.message || 'try again'); $('#logo-go').disabled = false; }
 });
 
 // ---- creators (affiliates)

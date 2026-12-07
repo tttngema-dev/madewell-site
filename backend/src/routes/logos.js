@@ -1,6 +1,6 @@
 // GET /api/buyer-logo?name=<buyer name>  ->  the buyer's icon from its own website (cached), or 404 (the page then shows initials).
 import { Router } from 'express';
-import { siteFor, iconCandidates, IMAGE_TYPES, BUYER_SITES } from '../lib/buyerLogos.js';
+import { siteFor, iconCandidates, IMAGE_TYPES, BUYER_SITES, wikiUrl, wikiThumb } from '../lib/buyerLogos.js';
 import { supabase } from '../supabase.js';
 
 export const logosRouter = Router();
@@ -9,7 +9,7 @@ const MAX_BYTES = 300 * 1024;
 
 async function get(url, ms = 6000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-  try { return await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36 MadeWellTenders', accept: 'text/html,image/*,*/*;q=0.8' } }); }
+  try { return await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'MadeWellTenders/1.0 (https://madewelll.co.za; logo lookup) Mozilla/5.0 Chrome/124', accept: 'text/html,image/*,*/*;q=0.8' } }); }
   finally { clearTimeout(t); }
 }
 // Saved copies live in Supabase (table buyer_logos), so they survive restarts. Memory is only a speed-up in front of it.
@@ -25,23 +25,36 @@ async function fromDb(host) {
 async function toDb(host, f) {
   try { await supabase.from('buyer_logos').upsert({ host, ok: f.ok, type: f.type || null, data_b64: f.ok ? f.buf.toString('base64') : null, fetched_at: new Date().toISOString() }); } catch (_) { /* table missing: memory still works */ }
 }
+async function grab(u, why, ms) {
+  try {
+    const r = await get(u, ms); if (!r.ok) { why.push(r.status + ' ' + new URL(u).hostname); return null; }
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(); if (!IMAGE_TYPES.has(type)) { why.push('not an image: ' + type); return null; }
+    const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > MAX_BYTES) { why.push('empty or too big'); return null; }
+    return { type, buf };
+  } catch (e) { why.push('error ' + (e.name || '')); return null; }
+}
 async function fetchIcon(host) {
-  const why = [];
-  const own = 'https://' + host + '/';
-  let html = ''; try { const r = await get(own); if (r.ok) html = (await r.text()).slice(0, 200000); else why.push('home page ' + r.status); } catch (e) { why.push('home page unreachable'); }
-  // 1. the site's own icons, 2. icon services (they reach sites that block servers, and return a ready-sized icon)
-  const tries = iconCandidates(html, own).slice(0, 6).map((u) => ({ u, own: true }))
-    .concat([{ u: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=' + encodeURIComponent('https://' + host) + '&size=128' }, { u: 'https://icons.duckduckgo.com/ip3/' + host + '.ico' }]);
-  for (const { u, own: mine } of tries) {
-    try {
-      if (mine) { const h = new URL(u).hostname; if (h !== host && h !== 'www.' + host && !h.endsWith('.' + host)) continue; }
-      const r = await get(u); if (!r.ok) { why.push(r.status + ' ' + new URL(u).hostname); continue; }
-      const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(); if (!IMAGE_TYPES.has(type)) { why.push('not an image: ' + type); continue; }
-      const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > MAX_BYTES) { why.push('empty or too big'); continue; }
-      return { at: Date.now(), ok: true, type, buf, src: mine ? 'own site' : 'icon service' };
-    } catch (e) { why.push('error ' + (e.name || '')); }
+  const why = [], done = (g, src) => ({ at: Date.now(), ok: true, type: g.type, buf: g.buf, src });
+  // 1. the department's own site (slow from abroad, so be patient, and try the www address too)
+  for (const h of [host, 'www.' + host]) {
+    let html = ''; let base = 'https://' + h + '/';
+    try { const r = await get(base, 15000); if (r.ok) html = (await r.text()).slice(0, 200000); else why.push('home page ' + r.status); } catch (e) { why.push('home page unreachable'); continue; }
+    for (const u of iconCandidates(html, base).slice(0, 5)) {
+      const uh = new URL(u).hostname; if (uh !== h && !uh.endsWith('.' + host)) continue;
+      const g = await grab(u, why, 15000); if (g) return done(g, 'own site');
+    }
+    break;
   }
-  return { at: Date.now(), ok: false, why: why.slice(0, 4).join('; ') };
+  // 2. Wikipedia: the picture at the top of the organisation's article is normally its logo
+  try {
+    const wu = wikiUrl(host);
+    if (wu) { const r = await get(wu, 10000); const t = r.ok ? wikiThumb(await r.json()) : ''; if (t) { const g = await grab(t, why, 10000); if (g) return done(g, 'wikipedia'); } else why.push('no wikipedia picture'); }
+  } catch (e) { why.push('wikipedia error'); }
+  // 3. icon services
+  for (const u of ['https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=' + encodeURIComponent('https://www.' + host) + '&size=128', 'https://icons.duckduckgo.com/ip3/' + host + '.ico']) {
+    const g = await grab(u, why, 8000); if (g) return done(g, 'icon service');
+  }
+  return { at: Date.now(), ok: false, why: why.slice(0, 5).join('; ') };
 }
 async function load(host, force = false) {
   const hit = cache.get(host);
@@ -52,14 +65,26 @@ async function load(host, force = false) {
   return found;
 }
 
-// Admin: fetch and save every known department's logo in one go, and see which ones were not found.
-logosRouter.post('/admin/logos/warm', async (req, res) => {
-  const hosts = [...new Set(BUYER_SITES.map((x) => x[1]))], report = [];
+// Admin: fetch and save every known department's logo. Runs in the background (it can take minutes) and the admin page checks on it.
+let job = { running: false, total: 0, done: 0, report: [] };
+async function runWarm() {
+  const hosts = [...new Set(BUYER_SITES.map((x) => x[1]))];
+  job = { running: true, total: hosts.length, done: 0, report: [] };
   for (let i = 0; i < hosts.length; i += 4) {
-    await Promise.all(hosts.slice(i, i + 4).map(async (h) => { const r = await load(h, true); report.push({ host: h, found: r.ok, bytes: r.ok ? r.buf.length : 0, source: r.src || '', why: r.why || '' }); }));
+    await Promise.all(hosts.slice(i, i + 4).map(async (h) => {
+      const r = await load(h, true); job.done++;
+      job.report.push({ host: h, found: r.ok, source: r.src || '', why: r.why || '' });
+    }));
   }
-  res.json({ total: hosts.length, found: report.filter((r) => r.found).length, missing: report.filter((r) => !r.found).map((r) => r.host + (r.why ? ' (' + r.why + ')' : '')), report });
-});
+  job.running = false;
+}
+function jobView() {
+  const found = job.report.filter((r) => r.found);
+  return { running: job.running, total: job.total, done: job.done, found: found.length, bySource: found.reduce((m, r) => ((m[r.source] = (m[r.source] || 0) + 1), m), {}),
+    missing: job.report.filter((r) => !r.found).map((r) => r.host + (r.why ? ' (' + r.why + ')' : '')) };
+}
+logosRouter.post('/admin/logos/warm', (req, res) => { if (!job.running) runWarm().catch((e) => { job.running = false; console.error('logo warm', e.message); }); res.status(202).json(jobView()); });
+logosRouter.get('/admin/logos/warm', (req, res) => res.json(jobView()));
 
 logosRouter.get('/buyer-logo', async (req, res) => {
   const host = siteFor(String(req.query.name || '').slice(0, 200));

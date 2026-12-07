@@ -44,3 +44,37 @@ export function iconCandidates(html, base) {
 }
 
 export const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon']);
+
+/** What to search for on Wikipedia for each site's logo (the lead picture of an organisation's article is normally its logo). */
+export const WIKI_NAMES = {
+  'treasury.gov.za': 'National Treasury South Africa', 'sars.gov.za': 'South African Revenue Service', 'sassa.gov.za': 'South African Social Security Agency',
+  'sanral.co.za': 'South African National Roads Agency', 'eskom.co.za': 'Eskom', 'transnet.net': 'Transnet', 'prasa.com': 'Passenger Rail Agency of South Africa',
+  'airports.co.za': 'Airports Company South Africa', 'sabc.co.za': 'South African Broadcasting Corporation', 'sita.co.za': 'State Information Technology Agency',
+  'nsfas.org.za': 'National Student Financial Aid Scheme', 'csir.co.za': 'Council for Scientific and Industrial Research', 'randwater.co.za': 'Rand Water',
+  'umgeni-uthukela.co.za': 'Umgeni-uThukela Water', 'unisa.ac.za': 'University of South Africa', 'armscor.co.za': 'Armscor', 'raf.co.za': 'Road Accident Fund South Africa',
+  'landbank.co.za': 'Land and Agricultural Development Bank of South Africa', 'sanparks.org': 'South African National Parks', 'joburg.org.za': 'City of Johannesburg Metropolitan Municipality',
+  'tshwane.gov.za': 'City of Tshwane Metropolitan Municipality', 'ekurhuleni.gov.za': 'Ekurhuleni Metropolitan Municipality', 'capetown.gov.za': 'City of Cape Town',
+  'durban.gov.za': 'eThekwini Metropolitan Municipality', 'mangaung.co.za': 'Mangaung Metropolitan Municipality', 'nelsonmandelabay.gov.za': 'Nelson Mandela Bay Metropolitan Municipality',
+  'buffalocity.gov.za': 'Buffalo City Metropolitan Municipality', 'health.gov.za': 'National Department of Health South Africa', 'education.gov.za': 'Department of Basic Education South Africa',
+  'dhet.gov.za': 'Department of Higher Education and Training South Africa', 'dpw.gov.za': 'Department of Public Works and Infrastructure South Africa',
+  'dws.gov.za': 'Department of Water and Sanitation South Africa', 'transport.gov.za': 'Department of Transport South Africa', 'saps.gov.za': 'South African Police Service',
+  'dha.gov.za': 'Department of Home Affairs South Africa', 'dod.mil.za': 'South African National Defence Force', 'justice.gov.za': 'Department of Justice and Constitutional Development South Africa',
+  'dcs.gov.za': 'Department of Correctional Services South Africa', 'dhs.gov.za': 'Department of Human Settlements South Africa', 'dsd.gov.za': 'Department of Social Development South Africa',
+  'labour.gov.za': 'Department of Employment and Labour South Africa', 'dsac.gov.za': 'Department of Sport, Arts and Culture South Africa', 'tourism.gov.za': 'Department of Tourism South Africa',
+  'dalrrd.gov.za': 'Department of Agriculture South Africa', 'dmre.gov.za': 'Department of Mineral Resources and Energy South Africa',
+  'thedtic.gov.za': 'Department of Trade, Industry and Competition South Africa', 'dcdt.gov.za': 'Department of Communications and Digital Technologies South Africa',
+  'gauteng.gov.za': 'Gauteng Provincial Government', 'westerncape.gov.za': 'Western Cape Government', 'kzntopbusiness.co.za': 'KwaZulu-Natal Provincial Government',
+  'ecprov.gov.za': 'Eastern Cape Provincial Government', 'limpopo.gov.za': 'Limpopo Provincial Government', 'mpumalanga.gov.za': 'Mpumalanga Provincial Government',
+  'nwpg.gov.za': 'North West Provincial Government', 'fs.gov.za': 'Free State Provincial Government', 'ncpg.gov.za': 'Northern Cape Provincial Government',
+};
+/** Address of the MediaWiki search that returns the best match's lead picture. */
+export function wikiUrl(host) {
+  const q = WIKI_NAMES[host]; if (!q) return '';
+  return 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=256&format=json&origin=*&gsrsearch=' + encodeURIComponent(q);
+}
+/** Thumbnail address out of that reply, or ''. */
+export function wikiThumb(json) {
+  const pages = (json && json.query && json.query.pages) || {};
+  for (const p of Object.values(pages)) if (p && p.thumbnail && /^https:\/\/upload\.wikimedia\.org\//.test(p.thumbnail.source || '')) return p.thumbnail.source;
+  return '';
+}

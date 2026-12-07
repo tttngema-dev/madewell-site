@@ -13,3 +13,10 @@ test('icon candidates: touch icon first, bigger first, SVG skipped, favicon last
   const c = iconCandidates(html, 'https://x.gov.za/');
   assert.equal(c[0], 'https://x.gov.za/t.png'); assert.ok(!c.some((u) => u.endsWith('.svg'))); assert.equal(c[c.length - 1], 'https://x.gov.za/favicon.ico');
 });
+import { wikiUrl, wikiThumb, BUYER_SITES, WIKI_NAMES } from '../src/lib/buyerLogos.js';
+test('every known site has a Wikipedia search, and the thumbnail is read from the reply', () => {
+  for (const [, host] of BUYER_SITES) assert.ok(WIKI_NAMES[host], 'no wiki name for ' + host);
+  assert.match(wikiUrl('eskom.co.za'), /gsrsearch=Eskom/);
+  assert.equal(wikiThumb({ query: { pages: { 1: { thumbnail: { source: 'https://upload.wikimedia.org/x/256px-Eskom.png' } } } } }), 'https://upload.wikimedia.org/x/256px-Eskom.png');
+  assert.equal(wikiThumb({ query: { pages: { 1: { thumbnail: { source: 'https://evil.example/x.png' } } } } }), '');
+});
