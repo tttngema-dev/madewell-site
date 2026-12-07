@@ -9,7 +9,7 @@ const MAX_BYTES = 300 * 1024;
 
 async function get(url, ms = 6000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-  try { return await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'MadeWellTenders-logo/1.0 (+https://madewelll.co.za)' } }); }
+  try { return await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36 MadeWellTenders', accept: 'text/html,image/*,*/*;q=0.8' } }); }
   finally { clearTimeout(t); }
 }
 // Saved copies live in Supabase (table buyer_logos), so they survive restarts. Memory is only a speed-up in front of it.
@@ -26,22 +26,22 @@ async function toDb(host, f) {
   try { await supabase.from('buyer_logos').upsert({ host, ok: f.ok, type: f.type || null, data_b64: f.ok ? f.buf.toString('base64') : null, fetched_at: new Date().toISOString() }); } catch (_) { /* table missing: memory still works */ }
 }
 async function fetchIcon(host) {
-  let found = { at: Date.now(), ok: false };
-  try {
-    const base = 'https://' + host + '/';
-    let html = ''; try { const r = await get(base); if (r.ok) html = (await r.text()).slice(0, 200000); } catch (_) {}
-    for (const url of iconCandidates(html, base).slice(0, 6)) {
-      try {
-        const h = new URL(url).hostname;
-        if (h !== host && h !== 'www.' + host && !h.endsWith('.' + host)) continue; // stay on the department's own site
-        const r = await get(url); if (!r.ok) continue;
-        const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(); if (!IMAGE_TYPES.has(type)) continue;
-        const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > MAX_BYTES) continue;
-        found = { at: Date.now(), ok: true, type, buf }; break;
-      } catch (_) { /* try the next one */ }
-    }
-  } catch (_) {}
-  return found;
+  const why = [];
+  const own = 'https://' + host + '/';
+  let html = ''; try { const r = await get(own); if (r.ok) html = (await r.text()).slice(0, 200000); else why.push('home page ' + r.status); } catch (e) { why.push('home page unreachable'); }
+  // 1. the site's own icons, 2. icon services (they reach sites that block servers, and return a ready-sized icon)
+  const tries = iconCandidates(html, own).slice(0, 6).map((u) => ({ u, own: true }))
+    .concat([{ u: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=' + encodeURIComponent('https://' + host) + '&size=128' }, { u: 'https://icons.duckduckgo.com/ip3/' + host + '.ico' }]);
+  for (const { u, own: mine } of tries) {
+    try {
+      if (mine) { const h = new URL(u).hostname; if (h !== host && h !== 'www.' + host && !h.endsWith('.' + host)) continue; }
+      const r = await get(u); if (!r.ok) { why.push(r.status + ' ' + new URL(u).hostname); continue; }
+      const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(); if (!IMAGE_TYPES.has(type)) { why.push('not an image: ' + type); continue; }
+      const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > MAX_BYTES) { why.push('empty or too big'); continue; }
+      return { at: Date.now(), ok: true, type, buf, src: mine ? 'own site' : 'icon service' };
+    } catch (e) { why.push('error ' + (e.name || '')); }
+  }
+  return { at: Date.now(), ok: false, why: why.slice(0, 4).join('; ') };
 }
 async function load(host, force = false) {
   const hit = cache.get(host);
@@ -56,9 +56,9 @@ async function load(host, force = false) {
 logosRouter.post('/admin/logos/warm', async (req, res) => {
   const hosts = [...new Set(BUYER_SITES.map((x) => x[1]))], report = [];
   for (let i = 0; i < hosts.length; i += 4) {
-    await Promise.all(hosts.slice(i, i + 4).map(async (h) => { const r = await load(h, true); report.push({ host: h, found: r.ok, bytes: r.ok ? r.buf.length : 0 }); }));
+    await Promise.all(hosts.slice(i, i + 4).map(async (h) => { const r = await load(h, true); report.push({ host: h, found: r.ok, bytes: r.ok ? r.buf.length : 0, source: r.src || '', why: r.why || '' }); }));
   }
-  res.json({ total: hosts.length, found: report.filter((r) => r.found).length, missing: report.filter((r) => !r.found).map((r) => r.host), report });
+  res.json({ total: hosts.length, found: report.filter((r) => r.found).length, missing: report.filter((r) => !r.found).map((r) => r.host + (r.why ? ' (' + r.why + ')' : '')), report });
 });
 
 logosRouter.get('/buyer-logo', async (req, res) => {
