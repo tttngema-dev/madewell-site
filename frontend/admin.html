@@ -35,6 +35,9 @@
   <h2>Where people stop</h2><div id="funnel"></div>
   <h2>Where visitors come from</h2><div id="sources" class="muted"></div>
   <h2>Recent visitors</h2><div class="wrap"><table class="tbl"><thead><tr><th>Last seen</th><th>Got as far as</th><th>Device</th><th>From</th></tr></thead><tbody id="visitors"></tbody></table></div>
+  <h2>Buyer logos</h2>
+  <p class="muted">Finds each department's logo on its own website and saves it. Run it once after setting up; it takes a minute.</p>
+  <p><button type="button" id="logo-go">Fetch all buyer logos</button> <span id="logo-out" class="muted"></span></p>
   <h2>Creators (affiliates)</h2>
   <p class="muted">Approve creators, record payouts (needs R200 approved), and reverse a commission after a refund.</p>
   <div class="wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Code</th><th>Status</th><th>Clicks / sign-ups / paid</th><th>Pending</th><th>Ready to pay</th><th>Paid</th><th>Pay to</th><th></th></tr></thead><tbody id="aff-rows"></tbody></table></div>
@@ -138,6 +141,14 @@ $('#regs').onchange = async (e) => {
   try { await api(`/api/admin/registration/${encodeURIComponent(ref)}/status`, { method: 'POST', body: JSON.stringify({ status: e.target.value }) }); last.registrations.find((x) => x.reference === ref).work = e.target.value; }
   catch (err) { alert('Could not save: ' + err.message); }
 };
+
+// ---- buyer logos
+$('#logo-go').addEventListener('click', async () => {
+  const out = $('#logo-out'); out.textContent = 'Working… this can take a minute.'; $('#logo-go').disabled = true;
+  try { const r = await api('/api/admin/logos/warm', { method: 'POST' }); out.textContent = 'Saved ' + r.found + ' of ' + r.total + '. Not found: ' + (r.missing.join(', ') || 'none'); }
+  catch (e) { out.textContent = 'Could not finish: ' + (e.message || 'try again'); }
+  $('#logo-go').disabled = false;
+});
 
 // ---- creators (affiliates)
 const money = (c) => 'R' + (c / 100).toFixed(2);
