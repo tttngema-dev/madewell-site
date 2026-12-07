@@ -145,6 +145,24 @@ function addressProvince(addr) {
   );
 }
 
+/** Walk the whole release for any field that looks like a place (province, region, location, venue...) and read a province from it.
+ *  The feed is not consistent about where it puts this, so we do not rely on one spot. Documents and links are skipped. */
+function deepProvince(node, depth = 0, key = '') {
+  if (depth > 7 || node == null) return '';
+  if (typeof node === 'string') {
+    if (!/province|region|location|locality|venue|place|site|city|town|district|municipal|address/i.test(key) || /^https?:/i.test(node)) return '';
+    return guessProvince(node);
+  }
+  if (Array.isArray(node)) { for (const x of node.slice(0, 40)) { const h = deepProvince(x, depth + 1, key); if (h) return h; } return ''; }
+  if (typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if (/^(documents|url|links|amendments|awards|contracts)$/i.test(k)) continue;
+      const h = deepProvince(v, depth + 1, k); if (h) return h;
+    }
+  }
+  return '';
+}
+
 function extractProvince(r, t, buyer) {
   // 1. Where the work/delivery happens (most relevant to bidders)
   for (const it of t.items || []) {
@@ -167,8 +185,12 @@ function extractProvince(r, t, buyer) {
     const hit = addressProvince(p.address);
     if (hit) return hit;
   }
-  // 3. Text hints: the buyer's name first (most reliable), then the title and description
-  return guessProvince(buyer) || guessProvince([t.title, t.description].filter(Boolean).join(' '));
+  // 3. Any other place-like field anywhere in the release
+  const deep = deepProvince(r);
+  if (deep) return deep;
+  // 4. Text hints: the buyer's name, then the title and description, then document titles (bid packs often name the site)
+  return guessProvince(buyer) || guessProvince([t.title, t.description].filter(Boolean).join(' ')) ||
+    guessProvince((t.documents || []).map((d) => d.title || '').join(' '));
 }
 
 // ---------------------------------------------------------------------------
@@ -701,4 +723,5 @@ export async function getTendersForAlerts() {
 }
 
 export { serialize };
+export const __test = { deepProvince, extractProvince };
 export { router as tendersRouter };

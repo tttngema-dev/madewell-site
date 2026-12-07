@@ -227,7 +227,7 @@
     const val = formatValue(t.valueZar, t.currency), cls = closingClass(t.closingDate, t.status), desc = truncate(t.description, 170);
     const saved = savedMap.has(t.ocid);
     el.innerHTML = stamp +
-      '<div class="buyer-head"><span class="buyer-name">' + esc(t.buyer || 'Buyer not listed') + '</span>' + statusBadge + '</div>' +
+      '<div class="buyer-head"><span class="buyer-name">' + (t.buyer && window.MWBuyerLogo ? MWBuyerLogo.html(t.buyer) : '') + esc(t.buyer || 'Buyer not listed') + '</span>' + statusBadge + '</div>' +
       '<div class="card-body">' +
       '<h3><a class="card-link" href="' + esc(cardHref(t)) + '">' + esc(t.title) + '</a></h3>' +
       (desc ? '<p class="card-desc">' + esc(desc) + '</p>' : '') +

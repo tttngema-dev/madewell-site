@@ -93,3 +93,8 @@ select:focus-visible, input:focus-visible { outline-offset: 1px; }
 }
 
 .badge.nowhere { opacity: .7; font-weight: 500; }
+
+/* buyer badge */
+.bl { position: relative; display: inline-grid; width: 30px; height: 30px; flex: none; vertical-align: middle; margin-right: .5rem; }
+.bl-i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-size: .72rem; font-weight: 700; color: hsl(var(--h) 45% 28%); background: hsl(var(--h) 60% 91%); }
+.bl-img img { position: absolute; inset: 0; width: 30px; height: 30px; object-fit: contain; background: #fff; border-radius: 8px; z-index: 1; }

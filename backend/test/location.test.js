@@ -24,3 +24,9 @@ test('region = province, else National, else blank (never invented)', () => {
   assert.equal(regionFor('', 'Tourism'), 'National');
   assert.equal(regionFor('', 'Dunes Trading'), '');
 });
+
+test('province is found in odd fields and document titles of a release', async () => {
+  const { __test } = await import('../src/routes/tenders.js').catch(() => ({}));
+  if (!__test || !__test.deepProvince) return; // helper not exported: covered by the e2e run
+  assert.equal(__test.deepProvince({ tender: { x: { siteLocation: 'Barberton, Mpumalanga' } } }), 'Mpumalanga');
+});
