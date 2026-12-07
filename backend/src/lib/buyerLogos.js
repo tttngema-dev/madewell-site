@@ -7,17 +7,17 @@ export const BUYER_SITES = [
   ['national treasury', 'treasury.gov.za'], ['sars|revenue service', 'sars.gov.za'], ['sassa|social security agency', 'sassa.gov.za'],
   ['sanral|national roads agency', 'sanral.co.za'], ['eskom', 'eskom.co.za'], ['transnet', 'transnet.net'], ['prasa|passenger rail agency', 'prasa.com'],
   ['airports company', 'airports.co.za'], ['sabc|broadcasting corporation', 'sabc.co.za'], ['sita|state information technology', 'sita.co.za'],
-  ['nsfas|student financial aid', 'nsfas.org.za'], ['csir', 'csir.co.za'], ['rand water', 'randwater.co.za'], ['umgeni', 'umgeni-uthukela.co.za'],
+  ['nsfas|student financial aid', 'nsfas.org.za'], ['csir', 'csir.co.za'], ['rand water', 'randwater.co.za'], ['umgeni', 'umgeni.co.za'],
   ['unisa', 'unisa.ac.za'], ['armscor', 'armscor.co.za'], ['road accident fund', 'raf.co.za'], ['land bank', 'landbank.co.za'], ['sanparks', 'sanparks.org'],
   ['city of johannesburg|joburg', 'joburg.org.za'], ['tshwane', 'tshwane.gov.za'], ['ekurhuleni', 'ekurhuleni.gov.za'], ['city of cape town', 'capetown.gov.za'],
   ['ethekwini', 'durban.gov.za'], ['mangaung', 'mangaung.co.za'], ['nelson mandela bay', 'nelsonmandelabay.gov.za'], ['buffalo city', 'buffalocity.gov.za'],
   ['gauteng', 'gauteng.gov.za'], ['western cape', 'westerncape.gov.za'], ['kwazulu', 'kzntopbusiness.co.za'], ['eastern cape', 'ecprov.gov.za'],
   ['limpopo', 'limpopo.gov.za'], ['mpumalanga', 'mpumalanga.gov.za'], ['north west', 'nwpg.gov.za'], ['free state', 'fs.gov.za'], ['northern cape', 'ncpg.gov.za'],
-  ['health', 'health.gov.za'], ['basic education', 'education.gov.za'], ['higher education', 'dhet.gov.za'], ['public works', 'dpw.gov.za'],
+  ['health', 'health.gov.za'], ['basic education', 'education.gov.za'], ['higher education', 'dhet.gov.za'], ['public works', 'publicworks.gov.za'],
   ['water and sanitation', 'dws.gov.za'], ['transport', 'transport.gov.za'], ['police', 'saps.gov.za'], ['home affairs', 'dha.gov.za'],
   ['defence', 'dod.mil.za'], ['justice', 'justice.gov.za'], ['correctional', 'dcs.gov.za'], ['human settlements', 'dhs.gov.za'],
   ['social development', 'dsd.gov.za'], ['employment and labour', 'labour.gov.za'], ['sport', 'dsac.gov.za'], ['tourism', 'tourism.gov.za'],
-  ['agriculture', 'dalrrd.gov.za'], ['mineral resources', 'dmre.gov.za'], ['trade, industry|trade industry', 'thedtic.gov.za'], ['communications', 'dcdt.gov.za'],
+  ['agriculture', 'agriculture.gov.za'], ['mineral resources|petroleum', 'dmpr.gov.za'], ['electricity|energy', 'energy.gov.za'], ['trade, industry|trade industry', 'thedtic.gov.za'], ['communications', 'dcdt.gov.za'],
 ];
 
 /** Website for a buyer name, or '' when we don't know it. */
@@ -51,17 +51,17 @@ export const WIKI_NAMES = {
   'sanral.co.za': 'South African National Roads Agency', 'eskom.co.za': 'Eskom', 'transnet.net': 'Transnet', 'prasa.com': 'Passenger Rail Agency of South Africa',
   'airports.co.za': 'Airports Company South Africa', 'sabc.co.za': 'South African Broadcasting Corporation', 'sita.co.za': 'State Information Technology Agency',
   'nsfas.org.za': 'National Student Financial Aid Scheme', 'csir.co.za': 'Council for Scientific and Industrial Research', 'randwater.co.za': 'Rand Water',
-  'umgeni-uthukela.co.za': 'Umgeni-uThukela Water', 'unisa.ac.za': 'University of South Africa', 'armscor.co.za': 'Armscor', 'raf.co.za': 'Road Accident Fund South Africa',
+  'umgeni.co.za': 'Umgeni-uThukela Water', 'unisa.ac.za': 'University of South Africa', 'armscor.co.za': 'Armscor', 'raf.co.za': 'Road Accident Fund South Africa',
   'landbank.co.za': 'Land and Agricultural Development Bank of South Africa', 'sanparks.org': 'South African National Parks', 'joburg.org.za': 'City of Johannesburg Metropolitan Municipality',
   'tshwane.gov.za': 'City of Tshwane Metropolitan Municipality', 'ekurhuleni.gov.za': 'Ekurhuleni Metropolitan Municipality', 'capetown.gov.za': 'City of Cape Town',
   'durban.gov.za': 'eThekwini Metropolitan Municipality', 'mangaung.co.za': 'Mangaung Metropolitan Municipality', 'nelsonmandelabay.gov.za': 'Nelson Mandela Bay Metropolitan Municipality',
   'buffalocity.gov.za': 'Buffalo City Metropolitan Municipality', 'health.gov.za': 'National Department of Health South Africa', 'education.gov.za': 'Department of Basic Education South Africa',
-  'dhet.gov.za': 'Department of Higher Education and Training South Africa', 'dpw.gov.za': 'Department of Public Works and Infrastructure South Africa',
+  'dhet.gov.za': 'Department of Higher Education and Training South Africa', 'publicworks.gov.za': 'Department of Public Works and Infrastructure South Africa',
   'dws.gov.za': 'Department of Water and Sanitation South Africa', 'transport.gov.za': 'Department of Transport South Africa', 'saps.gov.za': 'South African Police Service',
   'dha.gov.za': 'Department of Home Affairs South Africa', 'dod.mil.za': 'South African National Defence Force', 'justice.gov.za': 'Department of Justice and Constitutional Development South Africa',
   'dcs.gov.za': 'Department of Correctional Services South Africa', 'dhs.gov.za': 'Department of Human Settlements South Africa', 'dsd.gov.za': 'Department of Social Development South Africa',
   'labour.gov.za': 'Department of Employment and Labour South Africa', 'dsac.gov.za': 'Department of Sport, Arts and Culture South Africa', 'tourism.gov.za': 'Department of Tourism South Africa',
-  'dalrrd.gov.za': 'Department of Agriculture South Africa', 'dmre.gov.za': 'Department of Mineral Resources and Energy South Africa',
+  'agriculture.gov.za': 'Department of Agriculture South Africa', 'dmpr.gov.za': 'Department of Mineral and Petroleum Resources South Africa', 'energy.gov.za': 'Department of Electricity and Energy South Africa',
   'thedtic.gov.za': 'Department of Trade, Industry and Competition South Africa', 'dcdt.gov.za': 'Department of Communications and Digital Technologies South Africa',
   'gauteng.gov.za': 'Gauteng Provincial Government', 'westerncape.gov.za': 'Western Cape Government', 'kzntopbusiness.co.za': 'KwaZulu-Natal Provincial Government',
   'ecprov.gov.za': 'Eastern Cape Provincial Government', 'limpopo.gov.za': 'Limpopo Provincial Government', 'mpumalanga.gov.za': 'Mpumalanga Provincial Government',
@@ -70,11 +70,21 @@ export const WIKI_NAMES = {
 /** Address of the MediaWiki search that returns the best match's lead picture. */
 export function wikiUrl(host) {
   const q = WIKI_NAMES[host]; if (!q) return '';
-  return 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=256&format=json&origin=*&gsrsearch=' + encodeURIComponent(q);
+  return 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=256&format=json&origin=*&gsrsearch=' + encodeURIComponent(q);
 }
 /** Thumbnail address out of that reply, or ''. */
-export function wikiThumb(json) {
-  const pages = (json && json.query && json.query.pages) || {};
-  for (const p of Object.values(pages)) if (p && p.thumbnail && /^https:\/\/upload\.wikimedia\.org\//.test(p.thumbnail.source || '')) return p.thumbnail.source;
+export function wikiThumb(json, mustMatch = '') {
+  const pages = Object.values((json && json.query && json.query.pages) || {}).sort((a, b) => (a.index || 9) - (b.index || 9));
+  const words = distinctive(mustMatch);
+  for (const p of pages) if (p && (!words.length || words.some((w) => String(p.title || '').toLowerCase().includes(w))) && p.thumbnail && /^https:\/\/upload\.wikimedia\.org\//.test(p.thumbnail.source || '')) return p.thumbnail.source;
   return '';
 }
+
+const STOPW = new Set(['the', 'of', 'and', 'for', 'department', 'dept', 'national', 'south', 'african', 'africa', 'republic', 'municipality', 'local', 'city', 'metropolitan', 'district', 'provincial', 'government', 'limited', 'ltd', 'soc', 'pty', 'sa', 'province', 'office', 'agency', 'board', 'council']);
+/** Words of a buyer's name that identify it ("Msukaligwa", "Walter Sisulu"), used to check a Wikipedia page is about the same body. */
+export function distinctive(name) { return String(name || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 3 && !STOPW.has(w)); }
+/** Search address for a buyer we have no website for: look it up by its own name. */
+export function wikiNameUrl(name) {
+  return 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=256&format=json&origin=*&gsrsearch=' + encodeURIComponent(String(name).slice(0, 120) + ' South Africa');
+}
+export const nameKey = (name) => 'name:' + String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 100);

@@ -20,3 +20,11 @@ test('every known site has a Wikipedia search, and the thumbnail is read from th
   assert.equal(wikiThumb({ query: { pages: { 1: { thumbnail: { source: 'https://upload.wikimedia.org/x/256px-Eskom.png' } } } } }), 'https://upload.wikimedia.org/x/256px-Eskom.png');
   assert.equal(wikiThumb({ query: { pages: { 1: { thumbnail: { source: 'https://evil.example/x.png' } } } } }), '');
 });
+import { distinctive, nameKey } from '../src/lib/buyerLogos.js';
+test('by-name lookup only accepts a page about the same body', () => {
+  assert.deepEqual(distinctive('Msukaligwa Local Municipality'), ['msukaligwa']);
+  const j = { query: { pages: { 1: { index: 1, title: 'Johannesburg', thumbnail: { source: 'https://upload.wikimedia.org/a.png' } }, 2: { index: 2, title: 'Msukaligwa Local Municipality', thumbnail: { source: 'https://upload.wikimedia.org/b.png' } } } } };
+  assert.equal(wikiThumb(j, 'Msukaligwa Local Municipality'), 'https://upload.wikimedia.org/b.png');
+  assert.equal(wikiThumb(j, 'Unrelated Thing'), '');
+  assert.equal(nameKey('City of  Tshwane!'), 'name:city of tshwane');
+});

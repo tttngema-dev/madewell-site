@@ -1,17 +1,40 @@
 // GET /api/buyer-logo?name=<buyer name>  ->  the buyer's icon from its own website (cached), or 404 (the page then shows initials).
 import { Router } from 'express';
-import { siteFor, iconCandidates, IMAGE_TYPES, BUYER_SITES, wikiUrl, wikiThumb } from '../lib/buyerLogos.js';
+import https from 'node:https';
+import { siteFor, iconCandidates, IMAGE_TYPES, BUYER_SITES, wikiUrl, wikiThumb, wikiNameUrl, nameKey, distinctive } from '../lib/buyerLogos.js';
 import { supabase } from '../supabase.js';
+import { getTendersForAlerts } from './tenders.js';
 
 export const logosRouter = Router();
 const DAY = 864e5, cache = new Map(); // host -> { at, ok, type, buf }
 const MAX_BYTES = 300 * 1024;
 
+const OWN_HOSTS = [...new Set(BUYER_SITES.map((x) => x[1]))];
+/** Many government sites have a broken certificate chain that Node refuses. For these public icons only (fixed list of sites,
+ *  image type and size checked, nothing sent but the request) we retry without the certificate check. */
+function rawGet(url, ms, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    if (!OWN_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))) return reject(new Error('not an allowed host'));
+    const req = https.request(u, { method: 'GET', rejectUnauthorized: false, timeout: ms, headers: { 'user-agent': UA, accept: 'text/html,image/*,*/*;q=0.8' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) { res.resume(); return rawGet(new URL(res.headers.location, u).toString(), ms, hops + 1).then(resolve, reject); }
+      const chunks = []; let n = 0;
+      res.on('data', (c) => { n += c.length; if (n > 1.5e6) { req.destroy(new Error('too big')); } else chunks.push(c); });
+      res.on('end', () => { const buf = Buffer.concat(chunks); resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, headers: { get: (k) => res.headers[String(k).toLowerCase()] || null }, text: async () => buf.toString('utf8'), arrayBuffer: async () => buf, json: async () => JSON.parse(buf.toString('utf8')) }); });
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { name: 'AbortError' })));
+    req.on('error', reject); req.end();
+  });
+}
+const UA = 'MadeWellTenders/1.0 (https://madewelll.co.za; logo lookup) Mozilla/5.0 Chrome/124';
 async function get(url, ms = 6000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-  try { return await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'MadeWellTenders/1.0 (https://madewelll.co.za; logo lookup) Mozilla/5.0 Chrome/124', accept: 'text/html,image/*,*/*;q=0.8' } }); }
-  finally { clearTimeout(t); }
+  try { return await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': UA, accept: 'text/html,image/*,*/*;q=0.8' } }); }
+  catch (e) {
+    try { return await rawGet(url, ms); } catch (_) { throw e; }
+  } finally { clearTimeout(t); }
 }
+
 // Saved copies live in Supabase (table buyer_logos), so they survive restarts. Memory is only a speed-up in front of it.
 async function fromDb(host) {
   try {
@@ -56,11 +79,20 @@ async function fetchIcon(host) {
   }
   return { at: Date.now(), ok: false, why: why.slice(0, 5).join('; ') };
 }
+async function fetchByName(name) {
+  const why = [];
+  try {
+    const r = await get(wikiNameUrl(name), 10000); const t = r.ok ? wikiThumb(await r.json(), name) : '';
+    if (t) { const g = await grab(t, why, 10000); if (g) return { at: Date.now(), ok: true, type: g.type, buf: g.buf, src: 'wikipedia (by name)' }; }
+    else why.push('no matching wikipedia picture');
+  } catch (e) { why.push('wikipedia error'); }
+  return { at: Date.now(), ok: false, why: why.join('; ') };
+}
 async function load(host, force = false) {
   const hit = cache.get(host);
   if (!force && hit && Date.now() - hit.at < (hit.ok ? 30 * DAY : DAY)) return hit;
   let found = force ? null : await fromDb(host);
-  if (!found) { found = await fetchIcon(host); await toDb(host, found); }
+  if (!found) { found = host.startsWith('name:') ? await fetchByName(host.slice(5)) : await fetchIcon(host); await toDb(host, found); }
   cache.set(host, found); if (cache.size > 300) cache.delete(cache.keys().next().value);
   return found;
 }
@@ -76,6 +108,16 @@ async function runWarm() {
       job.report.push({ host: h, found: r.ok, source: r.src || '', why: r.why || '' });
     }));
   }
+  // buyers we have no website for (municipalities, universities, smaller bodies): look each up by its own name
+  try {
+    const counts = new Map();
+    for (const t of await getTendersForAlerts()) { const b = String(t.buyer || '').trim(); if (b && !siteFor(b)) counts.set(b, (counts.get(b) || 0) + 1); }
+    const names = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 150).map((x) => x[0]);
+    job.total += names.length;
+    for (let i = 0; i < names.length; i += 4) {
+      await Promise.all(names.slice(i, i + 4).map(async (n) => { const r = await load(nameKey(n), true); job.done++; job.report.push({ host: n, found: r.ok, source: r.src || '', why: r.why || '' }); }));
+    }
+  } catch (e) { console.error('logo names', e.message); }
   job.running = false;
 }
 function jobView() {
@@ -87,7 +129,8 @@ logosRouter.post('/admin/logos/warm', (req, res) => { if (!job.running) runWarm(
 logosRouter.get('/admin/logos/warm', (req, res) => res.json(jobView()));
 
 logosRouter.get('/buyer-logo', async (req, res) => {
-  const host = siteFor(String(req.query.name || '').slice(0, 200));
+  const nm = String(req.query.name || '').slice(0, 200);
+  const host = siteFor(nm) || (distinctive(nm).length ? nameKey(nm) : '');
   res.set('Access-Control-Allow-Origin', '*');
   if (!host) { res.set('Cache-Control', 'public, max-age=86400'); return res.status(404).end(); }
   const r = await load(host);
