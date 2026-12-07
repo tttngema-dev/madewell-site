@@ -1,0 +1,15 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { siteFor, iconCandidates } from '../src/lib/buyerLogos.js';
+test('buyers map to their own website', () => {
+  assert.equal(siteFor('Department of Health'), 'health.gov.za');
+  assert.equal(siteFor('SANRAL'), 'sanral.co.za');
+  assert.equal(siteFor('City of Tshwane Metropolitan Municipality'), 'tshwane.gov.za');
+  assert.equal(siteFor('Gauteng Department of Health'), 'gauteng.gov.za'); // provincial buyers get their province's site
+  assert.equal(siteFor('Some Random Trading Co'), '');
+  assert.equal(siteFor(''), '');
+});
+test('icon candidates: touch icon first, bigger first, SVG skipped, favicon last', () => {
+  const html = '<link rel="icon" href="/a.ico"><link rel="apple-touch-icon" sizes="180x180" href="/t.png"><link rel="icon" href="/x.svg"><link rel="mask-icon" href="/m.svg">';
+  const c = iconCandidates(html, 'https://x.gov.za/');
+  assert.equal(c[0], 'https://x.gov.za/t.png'); assert.ok(!c.some((u) => u.endsWith('.svg'))); assert.equal(c[c.length - 1], 'https://x.gov.za/favicon.ico');
+});

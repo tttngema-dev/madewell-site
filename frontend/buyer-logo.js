@@ -1,5 +1,6 @@
 /* Buyer badge for tender cards: the department's logo when we have one, otherwise a tidy coloured badge with its initials.
- * To add a logo: save the image in frontend/logos/ and add a line to frontend/logos/logos.json, e.g.
+ * Logos come from the buyer's own website through /api/buyer-logo (cached on the server). A file listed below wins over that.
+ * To add a logo by hand: save the image in frontend/logos/ and add a line to frontend/logos/logos.json, e.g.
  *   { "match": "department of health", "file": "health.png" }
  * "match" is lower-case text found in the buyer's name. No logo is ever fetched from another website. */
 (function (global) {
@@ -15,8 +16,10 @@
   function html(buyer) {
     const b = String(buyer || '').toLowerCase(), hit = list.find((x) => x && x.match && b.includes(String(x.match).toLowerCase()));
     const badge = '<span class="bl-i" style="--h:' + hue(buyer) + '" aria-hidden="true">' + esc(initials(buyer)) + '</span>';
-    if (!hit || !/^[\w.-]+$/.test(hit.file || '')) return '<span class="bl">' + badge + '</span>';
-    return '<span class="bl bl-img"><img src="logos/' + esc(hit.file) + '" alt="" loading="lazy" onerror="this.remove()">' + badge + '</span>';
+    const api = ((global.MADEWELL || {}).apiBase || '');
+    const src = hit && /^[\w.-]+$/.test(hit.file || '') ? 'logos/' + hit.file : (api ? api + '/api/buyer-logo?name=' + encodeURIComponent(buyer) : '');
+    if (!src) return '<span class="bl">' + badge + '</span>';
+    return '<span class="bl bl-img"><img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' + badge + '</span>';
   }
   global.MWBuyerLogo = { html, initials, ready };
 })(window);

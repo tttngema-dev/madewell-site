@@ -17,6 +17,7 @@ import { notificationsRouter } from './routes/notifications.js';
 import { complianceRouter } from './routes/compliance.js';
 import { eventsRouter } from './routes/events.js';
 import { affiliateRouter } from './routes/affiliate.js';
+import { logosRouter } from './routes/logos.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -59,6 +60,7 @@ app.use('/api', notificationsRouter);
 app.use('/api', complianceRouter);
 app.use('/api', eventsRouter);
 app.use('/api', affiliateRouter);
+app.use('/api', logosRouter);
 
 app.use((err, _req, res, _next) => {
   console.error(err);
