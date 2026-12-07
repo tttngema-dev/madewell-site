@@ -6,6 +6,7 @@
  *
  * Upstream quirks: PageSize > 10 → 500; page > 1 often 500; many date ranges 500.
  */
+import { provinceFromText, regionFor } from '../lib/location.js';
 import { Router } from 'express';
 import https from 'https';
 import { URL } from 'url';
@@ -130,7 +131,7 @@ function guessProvince(text) {
   const explicit = normProvince(text);
   if (explicit) return explicit;
   for (const [name, re] of CITY_HINTS) if (re.test(text)) return name;
-  return '';
+  return provinceFromText(text); // wider list of towns, districts and municipalities
 }
 
 function addressProvince(addr) {
@@ -166,8 +167,8 @@ function extractProvince(r, t, buyer) {
     const hit = addressProvince(p.address);
     if (hit) return hit;
   }
-  // 3. Text hints
-  return guessProvince([buyer, t.title, t.description].filter(Boolean).join(' '));
+  // 3. Text hints: the buyer's name first (most reliable), then the title and description
+  return guessProvince(buyer) || guessProvince([t.title, t.description].filter(Boolean).join(' '));
 }
 
 // ---------------------------------------------------------------------------
@@ -302,6 +303,7 @@ function shapeRelease(r) {
     description: t.description || '',
     buyer,
     province: extractProvince(r, t, buyer),
+    region: regionFor(extractProvince(r, t, buyer), buyer), // province, or "National" for national bodies; '' when unknown
     category: t.mainProcurementCategory || (t.additionalProcurementCategories || [])[0] || '',
     method: t.procurementMethodDetails || t.procurementMethod || '',
     baseStatus: (t.status || '').toLowerCase() || 'active',

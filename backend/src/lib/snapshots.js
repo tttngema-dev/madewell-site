@@ -11,7 +11,7 @@ const THROTTLE_MS = 6 * 3600e3;
 const MAX_KEEP_DAYS = 400;
 
 const lean = (t) => ({
-  ocid: t.ocid, id: t.id, title: t.title, description: String(t.description || '').slice(0, 6000), buyer: t.buyer, province: t.province,
+  ocid: t.ocid, id: t.id, title: t.title, description: String(t.description || '').slice(0, 6000), buyer: t.buyer, province: t.province, region: t.region,
   category: t.category, method: t.method, baseStatus: t.baseStatus, published: t.published, openingDate: t.openingDate, closingDate: t.closingDate,
   valueZar: t.valueZar, currency: t.currency, briefing: t.briefing, contact: t.contact, documents: (t.documents || []).slice(0, 100), documentCount: t.documentCount, releaseId: t.releaseId,
 });

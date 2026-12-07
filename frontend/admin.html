@@ -141,12 +141,13 @@ $('#regs').onchange = async (e) => {
 
 // ---- creators (affiliates)
 const money = (c) => 'R' + (c / 100).toFixed(2);
+const payTxt = (p) => !p ? 'not given' : p.legacy ? esc(p.legacy) : [p.holder, p.bank, 'acc ' + p.account, p.type, p.branch && 'branch ' + p.branch].filter(Boolean).map(esc).join('<br>');
 async function loadAff() {
   try {
     const r = await api('/api/admin/affiliates'); $('#aff-err').textContent = r.items.length ? '' : 'No creators yet.';
     $('#aff-rows').innerHTML = r.items.map((a) => { const s = a.stats, t = s && s.totals;
       return `<tr><td>${esc(a.display_name)}<br><small>${esc(a.email || '')}</small></td><td>${esc(a.code)}</td><td>${esc(a.status)}</td>` +
-        `<td>${s ? `${s.clicks} / ${s.registrations} / ${s.paid_subscribers}` : '-'}</td><td>${t ? money(t.pending) : '-'}</td><td>${t ? money(t.approved) : '-'}</td><td>${t ? money(t.paid) : '-'}</td><td><small>${esc(a.payout_details || 'not given')}</small></td>` +
+        `<td>${s ? `${s.clicks} / ${s.registrations} / ${s.paid_subscribers}` : '-'}</td><td>${t ? money(t.pending) : '-'}</td><td>${t ? money(t.approved) : '-'}</td><td>${t ? money(t.paid) : '-'}</td><td><small>${payTxt(a.payout)}</small></td>` +
         `<td>${a.status !== 'approved' ? `<button data-aff="${a.id}" data-st="approved">Approve</button>` : `<button data-aff="${a.id}" data-st="suspended">Suspend</button>`}` +
         `${t && t.approved >= 20000 ? ` <button data-pay="${a.id}">Record payout</button>` : ''}</td></tr>`; }).join('');
   } catch (e) { $('#aff-err').textContent = e.message; }

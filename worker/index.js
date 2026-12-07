@@ -122,7 +122,7 @@ export function renderTender(t) {
     { '@context': 'https://schema.org', '@type': 'WebPage', name: t.title, description: descr, url, inLanguage: 'en-ZA', ...(t.published ? { datePublished: isoDate(t.published) } : {}), isPartOf: { '@type': 'WebSite', name: 'Made Well', url: SITE + '/' }, about: t.buyer ? { '@type': 'Organization', name: t.buyer } : undefined },
   ];
   const facts = [
-    ['Buyer', t.buyer], ['Province', t.province], ['Category', t.category], ['Reference', t.id && t.id !== t.ocid ? t.id : ''],
+    ['Buyer', t.buyer], ['Province', t.province || t.region || 'Not stated by the buyer'], ['Category', t.category], ['Reference', t.id && t.id !== t.ocid ? t.id : ''],
     ['Published', t.published ? fmtDate(t.published) : ''], ['Closing date', closeTxt], ['Status', closesLabel],
     ['Briefing session', t.briefing && t.briefing.required ? (t.briefing.compulsory ? 'Compulsory' : t.briefing.compulsory === false ? 'Not compulsory' : 'Mentioned in the tender') : ''],
     ['Documents', t.documentCount ? String(t.documentCount) : ''],
@@ -204,7 +204,7 @@ const closesLabelFor = (t) => {
 export function listingCard(t) {
   const closed = t.status === 'closed';
   const chips = [];
-  if (t.province) chips.push(`<span class="badge prov">${esc(t.province)}</span>`);
+  { const where = t.province || t.region; chips.push(where ? `<span class="badge prov">${esc(where)}</span>` : '<span class="badge nowhere" title="The buyer did not say where this tender is">Location not stated</span>'); }
   if (t.category) chips.push(`<span class="badge cat">${esc(t.category)}</span>`);
   chips.push(t.documentCount ? `<span class="badge docs">${t.documentCount} document${t.documentCount === 1 ? '' : 's'}</span>` : '<span class="badge nodocs">No documents listed</span>');
   const desc = truncate(t.description, 170);

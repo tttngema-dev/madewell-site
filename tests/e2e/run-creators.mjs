@@ -61,7 +61,7 @@ try {
 
   // 5. creators page, signed out
   const d = await open(false); await d.page.goto(base + '/creators.html'); await d.page.waitForSelector('#state .btn');
-  check('creators page: signed-out visitors are asked to create an account', /Create account/.test(await d.page.textContent('#state')) && /50%/.test(await d.page.textContent('main')));
+  check('creators page: signed-out visitors are asked to create an account', /Create account/.test(await d.page.textContent('#state')) && /R150/.test(await d.page.textContent('main')));
 
   // 6. apply
   ctl.aff.me = null;
@@ -72,22 +72,35 @@ try {
   check('apply: terms must be accepted', /accept the creator terms/.test(await e.page.textContent('#apply-msg')));
   await e.page.check('[name=agree]'); await e.page.click('#apply button[type=submit]'); await e.page.waitForFunction(() => /taken/.test(document.getElementById('apply-msg').textContent), null, { timeout: 4000 }).catch(() => {});
   check('apply: a taken code is refused', /taken/.test(await e.page.textContent('#apply-msg')));
-  await e.page.fill('[name=code]', 'Sam Tenders'.replace(' ', '')); await e.page.fill('[name=payout_details]', 'FNB 123'); await e.page.click('#apply button[type=submit]');
+  await e.page.fill('[name=code]', 'Sam Tenders'.replace(' ', ''));
+  const banks = await e.page.locator('#apply [name=bank] option').allTextContents();
+  check('bank list: most used banks first, "Other bank" last', banks[1] === 'FNB' && banks[2] === 'Capitec' && banks[3] === 'Standard Bank' && banks[4] === 'Absa' && banks[5] === 'Nedbank' && /^Other bank/.test(banks[banks.length - 1]), banks.join(' | '));
+  await e.page.fill('[name=holder]', 'S Smith'); await e.page.click('#apply button[type=submit]');
+  check('bank details: a half-filled form says what is missing', /choose or type your bank/.test(await e.page.textContent('#apply-msg')));
+  await e.page.selectOption('#apply [name=bank]', 'Capitec');
+  check('bank details: branch code fills in for the chosen bank', (await e.page.inputValue('#apply [name=branch]')) === '470010');
+  check('bank details: the extra bank-name box stays hidden for listed banks', !(await e.page.locator('#apply .cr-other').isVisible()));
+  await e.page.fill('[name=account]', 'abc'); await e.page.click('#apply button[type=submit]');
+  check('bank details: account number must be digits', /digits only/.test(await e.page.textContent('#apply-msg')));
+  await e.page.selectOption('#apply [name=bank]', '__other');
+  check('bank details: "Other bank" reveals a box to type the bank name', await e.page.locator('#apply .cr-other').isVisible());
+  await e.page.fill('#apply [name=bank_other]', 'Sasfin'); await e.page.fill('[name=account]', '1234 5678 90'); await e.page.selectOption('#apply [name=type]', 'Savings'); await e.page.click('#apply button[type=submit]');
   await e.page.waitForSelector('text=Application received');
-  check('apply: a good application is sent and shows as waiting', ctl.aff.applied.length === 1 && ctl.aff.applied[0].code === 'SAMTENDERS' && ctl.aff.applied[0].agree === true);
+  check('apply: a good application is sent and shows as waiting', ctl.aff.applied.length === 1 && ctl.aff.applied[0].code === 'SAMTENDERS' && ctl.aff.applied[0].agree === true && ctl.aff.applied[0].payout.bank === 'Sasfin' && ctl.aff.applied[0].payout.holder === 'S Smith' && ctl.aff.applied[0].payout.type === 'Savings');
 
   // 7. approved creator dashboard
-  ctl.aff.me = { code: 'SAMTENDERS', display_name: 'Sam', status: 'approved', payout_details: 'FNB 123' };
-  ctl.aff.stats = { clicks: 1250, registrations: 85, paid_subscribers: 3, totals: { pending: 9950, approved: 19900, paid: 30000, reversed: 9950, earned: 59850 }, payout: { min_cents: 20000, due_cents: 19900 },
-    commissions: [{ id: 1, date: '2026-12-01T10:00:00Z', gross_cents: 19900, commission_cents: 9950, status: 'pending', payable_from: '2026-12-15T10:00:00Z' }, { id: 2, date: '2026-11-01T10:00:00Z', gross_cents: 19900, commission_cents: 9950, status: 'approved', payable_from: '2026-11-15T10:00:00Z' }, { id: 3, date: '2026-10-01T10:00:00Z', gross_cents: 19900, commission_cents: 9950, status: 'reversed', note: 'Refunded', payable_from: '2026-10-15T10:00:00Z' }], payouts: [{ id: 1, amount_cents: 30000, reference: 'EFT-77', created_at: '2026-11-30T10:00:00Z' }] };
+  ctl.aff.me = { code: 'SAMTENDERS', display_name: 'Sam', status: 'approved', payout: { holder: 'S Smith', bank: 'Capitec', account: '1234567890', type: 'Savings', branch: '470010' } };
+  ctl.aff.stats = { clicks: 1250, registrations: 85, paid_subscribers: 3, totals: { pending: 15000, approved: 30000, paid: 45000, reversed: 15000, earned: 90000 }, payout: { min_cents: 20000, due_cents: 30000 },
+    commissions: [{ id: 1, date: '2026-12-01T10:00:00Z', gross_cents: 19900, commission_cents: 15000, status: 'pending', payable_from: '2026-12-15T10:00:00Z' }, { id: 2, date: '2026-11-01T10:00:00Z', gross_cents: 19900, commission_cents: 15000, status: 'approved', payable_from: '2026-11-15T10:00:00Z' }, { id: 3, date: '2026-10-01T10:00:00Z', gross_cents: 19900, commission_cents: 15000, status: 'reversed', note: 'Refunded', payable_from: '2026-10-15T10:00:00Z' }], payouts: [{ id: 1, amount_cents: 30000, reference: 'EFT-77', created_at: '2026-11-30T10:00:00Z' }] };
   const f = await open(true); await f.page.goto(base + '/creators.html'); await f.page.waitForSelector('#cr-link');
   const txt = await f.page.textContent('#state');
   check('dashboard: link, code and stats are shown', (await f.page.inputValue('#cr-link')) === base + '/?ref=SAMTENDERS' && /SAMTENDERS/.test(txt) && /1250/.test(txt) && /85/.test(txt));
-  check('dashboard: pending, ready, paid and total are in rand', /R99[.,]50/.test(txt) && /R198[.,]00|R199[.,]00/.test(txt) && /R300[.,]00/.test(txt) && /R598[.,]50/.test(txt), txt.slice(0, 400));
+  check('dashboard: pending, ready, paid and total are in rand', /R150[.,]00/.test(txt) && /R300[.,]00/.test(txt) && /R450[.,]00/.test(txt) && /R900[.,]00/.test(txt), txt.slice(0, 400));
   check('dashboard: each commission shows its status, payouts show their reference', /Holding/.test(txt) && /Ready to pay/.test(txt) && /Reversed/.test(txt) && /Refunded/.test(txt) && /EFT-77/.test(txt));
-  check('dashboard: R200 minimum is explained while below it', /R200 is ready to pay/.test(txt));
-  await f.page.fill('[name=p]', 'Capitec 999'); await f.page.click('#pd button'); await f.page.waitForSelector('text=Saved');
-  check('dashboard: payout details can be saved', ctl.aff.me.payout_details === 'Capitec 999');
+  check('dashboard: no minimum-payout warning once R200 or more is ready', !/Payouts start once/.test(txt));
+  check('dashboard: saved bank details are filled in the boxes', (await f.page.inputValue('#pd [name=bank]')) === 'Capitec' && (await f.page.inputValue('#pd [name=account]')) === '1234567890');
+  await f.page.selectOption('#pd [name=bank]', 'FNB'); await f.page.fill('#pd [name=account]', '62001234567'); await f.page.click('#pd button'); await f.page.waitForSelector('text=Saved');
+  check('dashboard: payout details can be changed and saved (branch follows the bank)', ctl.aff.me.payout.bank === 'FNB' && ctl.aff.me.payout.account === '62001234567' && ctl.aff.me.payout.branch === '250655', JSON.stringify(ctl.aff.me.payout));
   check('phone-safe: no sideways scrolling', await f.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   check('no console errors (creators page)', f.errors.length === 0 && e.errors.length === 0, f.errors.concat(e.errors).join(' | '));
 } catch (err) { console.log('TEST CRASH', err.message.split('\n')[0]); results.push(false); }

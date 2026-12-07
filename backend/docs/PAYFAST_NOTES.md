@@ -23,6 +23,6 @@ The official PayFast documentation (developers.payfast.co.za / doc.payfast.co.za
 Signature check on every ITN, server-to-PayFast validation call, amount check on COMPLETE, entitlements enforced only on the backend.
 
 ## Creator programme (v22)
-- A commission is created only inside the verified COMPLETE branch of the subscription ITN (after PayFast's server confirmation, the amount check and the duplicate-payment check). The commission row is keyed by the PayFast payment id, so the same payment can never pay twice.
+- A flat R150 commission is created only inside the verified COMPLETE branch of the subscription ITN (after PayFast's server confirmation, the amount check and the duplicate-payment check). The commission row is keyed by the PayFast payment id, so the same payment can never pay twice.
 - Refunds / chargebacks: PayFast's exact status names for these were NOT verified (see above). The ITN handler reverses a commission when the status contains REFUND, CHARGEBACK or REVERS, but you should confirm the real names and test with the PayFast sandbox. Until then, use "Reverse" on the commission in the admin page (POST /api/admin/commissions/:id/reverse) after any refund.
 - The 30-day window is measured from the customer's first COMPLETE payment in the `payments` table.

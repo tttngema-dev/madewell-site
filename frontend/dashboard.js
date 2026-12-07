@@ -108,7 +108,7 @@
   async function openDoc(item, d) {
     if (window.MWBilling && !(await MWBilling.guardDoc(item.ocid, d.url))) return; // free document already used: the paywall shows instead
     MWDocViewer.open({
-      url: d.url, title: d.title, tenderTitle: item.title || item.ocid, ocid: item.ocid, editable: true,
+      url: d.url, title: d.title, tenderTitle: item.title || item.ocid, buyer: item.buyer || item.buyer_name || '', ocid: item.ocid, editable: true,
       onClose: async () => { await loadEdits(); const box = document.querySelector('[data-docs-for="' + CSS.escape(item.ocid) + '"]'); if (box && !box.hidden) renderDocs(item, box); },
     });
   }

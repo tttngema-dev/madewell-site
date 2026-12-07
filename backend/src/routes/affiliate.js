@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { requireAuth } from '../middleware/auth.js';
 import { auth as adminAuth } from './admin.js';
-import { normalizeCode, commissionFor, viewStatus, totals, canAttribute, payoutDue, COMMISSION_RATE, WINDOW_DAYS, HOLD_DAYS, MIN_PAYOUT_CENTS } from '../lib/affiliate.js';
+import { normalizeCode, commissionFor, viewStatus, totals, canAttribute, payoutDue, cleanPayout, readPayout, COMMISSION_CENTS, WINDOW_DAYS, HOLD_DAYS, MIN_PAYOUT_CENTS } from '../lib/affiliate.js';
 import { notify } from './notifications.js';
 
 export const affiliateRouter = Router();
@@ -62,13 +62,14 @@ affiliateRouter.post('/affiliate/attribute', requireAuth, async (req, res) => {
 affiliateRouter.post('/affiliate/apply', requireAuth, async (req, res) => {
   try {
     const b = req.body || {};
-    const code = normalizeCode(b.code), name = String(b.display_name || '').trim().slice(0, 60), payout = String(b.payout_details || '').trim().slice(0, 400);
+    const code = normalizeCode(b.code), name = String(b.display_name || '').trim().slice(0, 60), pay = cleanPayout(b.payout);
     if (!name) return res.status(400).json({ ok: false, error: 'Please enter the name you go by.' });
+    if (!pay.ok) return res.status(400).json({ ok: false, error: pay.error });
     if (!code) return res.status(400).json({ ok: false, error: 'Your code must be 4 to 20 letters or numbers, with no spaces.' });
     if (b.agree !== true) return res.status(400).json({ ok: false, error: 'Please tick the box to accept the creator terms.' });
     const { data: have } = await supabase.from('affiliates').select('id').eq('user_id', req.user.id).maybeSingle();
     if (have) return res.status(409).json({ ok: false, error: 'You have already applied.' });
-    const { error } = await supabase.from('affiliates').insert({ user_id: req.user.id, code, display_name: name, payout_details: payout || null, agreed_terms_at: new Date().toISOString() });
+    const { error } = await supabase.from('affiliates').insert({ user_id: req.user.id, code, display_name: name, payout_details: pay.value, agreed_terms_at: new Date().toISOString() });
     if (error && error.code === '23505') return res.status(409).json({ ok: false, error: 'That code is taken. Please choose another one.' });
     if (error) throw error;
     res.json({ ok: true });
@@ -77,8 +78,9 @@ affiliateRouter.post('/affiliate/apply', requireAuth, async (req, res) => {
 
 affiliateRouter.patch('/affiliate/me', requireAuth, async (req, res) => {
   try {
-    const payout = String((req.body && req.body.payout_details) || '').trim().slice(0, 400);
-    const { error } = await supabase.from('affiliates').update({ payout_details: payout || null }).eq('user_id', req.user.id);
+    const pay = cleanPayout(req.body && req.body.payout);
+    if (!pay.ok) return res.status(400).json({ ok: false, error: pay.error });
+    const { error } = await supabase.from('affiliates').update({ payout_details: pay.value }).eq('user_id', req.user.id);
     if (error) throw error; res.json({ ok: true });
   } catch (e) { fail(res, e, 'patch'); }
 });
@@ -104,8 +106,9 @@ affiliateRouter.get('/affiliate/me', requireAuth, async (req, res) => {
   try {
     const { data: a, error } = await supabase.from('affiliates').select('id,code,display_name,status,payout_details,created_at').eq('user_id', req.user.id).maybeSingle();
     if (error) throw error;
-    const terms = { rate: COMMISSION_RATE, window_days: WINDOW_DAYS, hold_days: HOLD_DAYS, min_payout_cents: MIN_PAYOUT_CENTS };
+    const terms = { commission_cents: COMMISSION_CENTS, window_days: WINDOW_DAYS, hold_days: HOLD_DAYS, min_payout_cents: MIN_PAYOUT_CENTS };
     if (!a) return res.json({ ok: true, affiliate: null, terms });
+    a.payout = readPayout(a.payout_details);
     res.json({ ok: true, affiliate: a, terms, ...(a.status === 'approved' ? { stats: await dashboardFor(a) } : {}) });
   } catch (e) { fail(res, e, 'me'); }
 });
@@ -152,7 +155,7 @@ affiliateRouter.get('/admin/affiliates', async (_req, res) => {
     const out = [];
     for (const a of affs || []) {
       const email = await supabase.auth.admin.getUserById(a.user_id).then((r) => r.data && r.data.user && r.data.user.email).catch(() => null);
-      out.push({ ...a, email, stats: a.status === 'approved' || a.status === 'suspended' ? await dashboardFor(a) : null });
+      out.push({ ...a, payout: readPayout(a.payout_details), email, stats: a.status === 'approved' || a.status === 'suspended' ? await dashboardFor(a) : null });
     }
     res.json({ ok: true, items: out });
   } catch (e) { fail(res, e, 'admin list'); }

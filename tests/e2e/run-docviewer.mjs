@@ -119,10 +119,23 @@ try {
   await page.setInputFiles('.dv-dl-file', [{ name: 'my-letter.pdf', mimeType: 'application/pdf', buffer: attachPdf }, { name: 'bad.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') }]);
   await page.waitForSelector('.dv-dl-extra li');
   check('download: uploaded file is listed, a wrong type is refused', (await page.locator('.dv-dl-extra li').count()) === 1 && /not a PDF, JPG or PNG/.test(await page.textContent('.dv-dldlg .dv-email-msg')));
+  // quotation on a letterhead, added to the same download
+  check('quote: button is offered next to Upload', await page.locator('.dv-dldlg [data-d=quote]').isVisible());
+  await page.click('.dv-dldlg [data-d=quote]'); await page.waitForSelector('.mw-quote form');
+  await page.click('.mw-quote [type=submit]');
+  check('quote: asks for company name / an item when missing', /company name|at least one item/i.test(await page.textContent('.mq-msg')), await page.textContent('.mq-msg'));
+  await page.fill('.mw-quote [name=cname]', 'Test Traders (Pty) Ltd');
+  await page.fill('.mw-quote [data-f=description]', 'Supply and delivery of widgets');
+  await page.fill('.mw-quote [data-f=qty]', '3'); await page.fill('.mw-quote [data-f=price]', '1000');
+  await page.setInputFiles('[data-r=logofile]', { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await page.waitForSelector('.mq-logo-box img');
+  check('quote: VAT total is right (3 x R1000 + 15% = R 3 450.00)', /R 3 450\.00/.test(await page.textContent('[data-r=totals]')) === false ? (await page.check('.mw-quote [name=vat]'), /R 3 450\.00/.test(await page.textContent('[data-r=totals]'))) : true, await page.textContent('[data-r=totals]'));
+  await page.click('.mw-quote [type=submit]'); await page.waitForSelector('.mw-quote', { state: 'detached' });
+  check('quote: appears in the attached list', /Quotation Q-0001\.pdf/.test(await page.textContent('.dv-dl-extra')), await page.textContent('.dv-dl-extra'));
   page.on('dialog', (d) => d.accept());
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('.dv-dldlg [type=submit]')]);
   const merged = await PDFLib.PDFDocument.load(require('fs').readFileSync(await dl.path()));
-  check('download: merged PDF = the document (2 pages) + the uploaded file (2 pages)', merged.getPageCount() === 4, String(merged.getPageCount()));
+  check('download: merged PDF = document (2) + uploaded file (2) + quotation (1)', merged.getPageCount() === 5, String(merged.getPageCount()));
   check('download: file name says with-documents', /with-documents\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
 
   // ---------- review

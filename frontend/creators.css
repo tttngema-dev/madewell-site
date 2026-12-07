@@ -18,3 +18,11 @@
 .cr-pill.approved { background: rgba(62,207,142,.2); color: #3ecf8e; } .cr-pill.paid { background: rgba(59,155,255,.2); color: #8cc4ff; } .cr-pill.reversed { background: rgba(232,64,47,.2); color: #ff9a8e; }
 .cr-msg { min-height: 1.2em; } .cr-msg.err { color: #ff9a8e; }
 .cr-terms li { margin: .35rem 0; }
+
+.cr-pay { border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 14px; padding: .9rem 1rem 1rem; margin: 0; display: grid; gap: .8rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cr-pay legend { padding: 0 .4rem; font-weight: 700; }
+.cr-pay label[hidden] { display: none; }
+.cr-pay .cr-pay-note { grid-column: 1 / -1; margin: 0; }
+.cr-pay label:nth-of-type(1), .cr-pay .cr-other, .cr-pay label:nth-of-type(6) { grid-column: 1 / -1; }
+.cr-form select, .cr-form input { width: 100%; box-sizing: border-box; }
+@media (max-width: 560px) { .cr-pay { grid-template-columns: 1fr; } }

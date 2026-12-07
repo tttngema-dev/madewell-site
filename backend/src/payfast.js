@@ -185,7 +185,7 @@ export async function handleSubscriptionItn(body, pairs) {
     let { error } = await supabase.from('subscriptions').upsert({ ...base, last_payment_status: 'COMPLETE', last_failed_at: null }, { onConflict: 'user_id' });
     if (error && isMissingCol(error)) ({ error } = await supabase.from('subscriptions').upsert(base, { onConflict: 'user_id' }));
     if (error) { await undo(); return console.error('Subscription ITN: could not save. Supabase said:', error.message); }
-    await recordAffiliateCommission({ userId, paymentKey: body.pf_payment_id || body.m_payment_id, grossRand: body.amount_gross, paidAt: now }); // creator programme: 50% of a referred customer's first payment (never blocks the subscription)
+    await recordAffiliateCommission({ userId, paymentKey: body.pf_payment_id || body.m_payment_id, grossRand: body.amount_gross, paidAt: now }); // creator programme: a flat R150 for a referred customer's first payment (never blocks the subscription)
     console.log('Subscription payment accepted:', userId, 'Pro until', end, wasTrouble ? '(recovered)' : '');
     await notify(userId, wasTrouble
       ? { kind: 'payment_recovered', title: 'Payment received. Pro is back on', body: 'Thank you. Your Pro access carries on as normal.', link: 'dashboard.html', dedupeKey: 'pay-ok:' + rec.dedupe }

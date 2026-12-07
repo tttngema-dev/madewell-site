@@ -220,7 +220,7 @@
     const statusBadge = t.status === 'closed' ? '<span class="badge closed">Closed</span>' : '<span class="badge open">Open</span>';
     const stamp = t.isNew ? '<span class="stamp-new" aria-label="New tender"><b>NEW</b><i>' + esc(newAgo(t.published)) + '</i></span>' : '';
     const chips = [];
-    if (t.province) chips.push('<span class="badge prov">' + esc(t.province) + '</span>');
+    { const where = t.province || t.region; chips.push(where ? '<span class="badge prov">' + esc(where) + '</span>' : '<span class="badge nowhere" title="The buyer did not say where this tender is">Location not stated</span>'); }
     if (t.briefing && t.briefing.required === true) chips.push('<span class="badge brief">' + (t.briefing.compulsory ? 'Compulsory briefing' : 'Briefing session') + '</span>');
     if (t.category) chips.push('<span class="badge cat">' + esc(t.category) + '</span>');
     chips.push(t.documentCount ? '<span class="badge docs">' + t.documentCount + ' document' + (t.documentCount === 1 ? '' : 's') + '</span>' : '<span class="badge nodocs">No documents listed</span>');
@@ -366,7 +366,7 @@
       field('Documents', nDocs ? nDocs + ' available · <a href="#documents" data-goto="documents">view documents</a>' : 'None listed in the notice') +
       '</div>' +
       '<h3 class="d-h">About this tender</h3><div class="d-grid">' +
-      field('Province', t.province ? '<span class="badge prov">' + esc(t.province) + '</span>' : '—') +
+      field('Province', (t.province || t.region) ? '<span class="badge prov">' + esc(t.province || t.region) + '</span>' : 'Not stated by the buyer') +
       field('Category', esc(t.category || '—')) + field('Tender type', esc(t.method || '—')) + (val ? field('Est. value', esc(val)) : '') +
       '</div>' +
       '<h3 class="d-h">Description</h3><div class="desc">' + esc(t.description || 'No description provided.') + '</div>' + contact +
@@ -399,7 +399,7 @@
     if (!d || !window.MWDocViewer) return;
     track('tender_previewed', { source: 'tender' });
     MWDocViewer.open({
-      url: d.url, title: d.title, tenderTitle: t.title, ocid: t.ocid, editable: false, fillLabel: 'Fill in document',
+      url: d.url, title: d.title, tenderTitle: t.title, buyer: t.buyer || '', ocid: t.ocid, editable: false, fillLabel: 'Fill in document',
       guestHint: signedIn ? null : { loginUrl: 'login.html?next=dashboard.html', signupUrl: 'signup.html?next=dashboard.html', onGo: () => MWAuth.setPending({ type: 'fill', tender: savePayload(t), doc: idx }) },
       onFill: async (btn) => {
         const user = window.MWAuth ? await MWAuth.getUser() : null;

@@ -1459,7 +1459,7 @@
         <label class="dv-opt"><input type="radio" name="mode" value="asis"><span><b>Download as is</b><small>Just this document, with everything you filled in.</small></span></label>
         <label class="dv-opt"><input type="radio" name="mode" value="attach"><span><b>Attach documents</b><small>Pick from your company documents or upload one now. They are merged behind this document into one PDF.</small></span></label>
         <div class="dv-dl-list" hidden></div>
-        <div class="dv-dl-up" hidden><button type="button" class="dv-btn" data-d="upload">Upload a document</button><input type="file" class="dv-dl-file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple hidden><small>PDF, JPG or PNG, up to 10 MB each. Used for this download only; it is not added to your profile.</small><ul class="dv-dl-extra"></ul></div>
+        <div class="dv-dl-up" hidden><div class="dv-dl-btns"><button type="button" class="dv-btn" data-d="upload">Upload a document</button><button type="button" class="dv-btn" data-d="quote">Create a quotation</button></div><input type="file" class="dv-dl-file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple hidden><small>PDF, JPG or PNG, up to 10 MB each. Used for this download only; it is not added to your profile. Need a quotation on your letterhead? Create one here and it is added too.</small><ul class="dv-dl-extra"></ul></div>
         <p class="dv-email-msg" role="status" hidden></p>
         <div class="dv-email-actions"><button type="button" class="dv-btn" data-d="cancel">Cancel</button><button type="submit" class="dv-btn dv-primary">Download PDF</button></div>
       </form>`;
@@ -1484,6 +1484,16 @@
         }
         renderExtras(); say(problems.join(' '), 'err');
       }
+      async function makeQuote() {
+        if (extras.length >= 10) { say('You can add up to 10 files.', 'err'); return; }
+        say('');
+        try {
+          await loadScript(BASE + 'quotation.js', () => global.MWQuote);
+          if (!state.profile) { try { const r = await MWAuth.api('/api/account/profile'); state.profile = r.profile || {}; state.email = r.email; } catch (_) { state.profile = {}; } }
+          const r = await global.MWQuote.open({ userId: state.user ? state.user.id : 'anon', profile: state.profile, email: state.email || (state.user && state.user.email) || '', buyer: o.buyer || '', tenderTitle: o.tenderTitle || '', ref: o.ocid || '', mount: root });
+          if (r) { extras.push({ upName: r.name, mime_type: 'application/pdf', bytes: r.bytes }); renderExtras(); say('Quotation added. It will be at the end of your download.', 'ok'); }
+        } catch (err) { say('Could not open the quotation maker. Check your connection and try again.', 'err'); }
+      }
       form.mode.value = mem.mode === 'attach' ? 'attach' : 'asis';
 
       function renderList() {
@@ -1505,6 +1515,7 @@
       dlg.addEventListener('click', (e) => {
         if (e.target === dlg || e.target.closest('[data-d=cancel]')) { dlg.remove(); return; }
         if (e.target.closest('[data-d=upload]')) { fileIn.click(); return; }
+        if (e.target.closest('[data-d=quote]')) { makeQuote(); return; }
         const rm = e.target.closest('[data-d=rm-extra]'); if (rm) { extras.splice(+rm.dataset.i, 1); renderExtras(); return; }
         if (e.target.closest('[data-d=all]')) {
           const boxes = list.querySelectorAll('input[type=checkbox]'); const all = [...boxes].every((b) => b.checked);

@@ -91,3 +91,5 @@ select:focus-visible, input:focus-visible { outline-offset: 1px; }
   .linkish { min-height: 2.75rem; }
   .fchip button { width: 2.5rem; height: 2.5rem; }
 }
+
+.badge.nowhere { opacity: .7; font-weight: 500; }
