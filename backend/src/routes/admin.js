@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { supabase } from '../supabase.js';
 import { push } from '../notify.js';
+import { lookupGeo, placeLabel } from '../lib/geo.js';
 
 export const trackRouter = Router();
 export const adminRouter = Router();
@@ -22,7 +23,11 @@ trackRouter.post('/track', async (req, res) => {
     if (!/^[a-z0-9]{8,40}$/.test(v || '') || !EVENTS.has(e) || limited(req.ip)) return;
     const step = e === 'step' ? Math.min(5, Math.max(1, parseInt(s, 10) || 1)) : null;
     const source = clean(src, 30) || 'direct', device = dev === 'mobile' ? 'mobile' : 'desktop';
-    await supabase.from('site_events').insert({ visitor: v, event: e, step, path: clean(p), source, device });
+    const geo = await lookupGeo(req.ip, req.headers); // place names only; the address itself is not kept
+    const row = { visitor: v, event: e, step, path: clean(p), source, device };
+    const withPlace = geo ? { ...row, country: geo.country || null, region: geo.region || null, city: geo.city || null } : row;
+    let ins = await supabase.from('site_events').insert(withPlace);
+    if (ins.error && geo) ins = await supabase.from('site_events').insert(row); // location columns not added yet (backend/sql/v23_site_geo.sql): still record the visit
     if (step === 5) {
       const since = new Date(Date.now() - 12 * 36e5).toISOString();
       const { count } = await supabase.from('site_events').select('id', { count: 'exact', head: true }).eq('visitor', v).eq('step', 5).gte('created_at', since);
@@ -62,15 +67,19 @@ adminRouter.get('/admin/summary', async (req, res) => {
     const now = Date.now(), r = req.query.range;
     const sast = new Date(now + 2 * 36e5); sast.setUTCHours(0, 0, 0, 0);
     const since = r === '30d' ? now - 30 * 864e5 : r === '7d' ? now - 7 * 864e5 : sast.getTime() - 2 * 36e5;
-    const events = await fetchAll(() => supabase.from('site_events').select('visitor,event,step,source,device,created_at').gte('created_at', new Date(since).toISOString()).order('created_at', { ascending: true }));
+    const range = () => supabase.from('site_events').gte('created_at', new Date(since).toISOString()).order('created_at', { ascending: true });
+    let geoReady = true, events;
+    try { events = await fetchAll(() => range().select('visitor,event,step,source,device,created_at,country,region,city')); }
+    catch (_) { geoReady = false; events = await fetchAll(() => range().select('visitor,event,step,source,device,created_at')); } // columns not added yet
     const { data: regs, error } = await supabase.from('company_registrations').select('reference,status,created_at,paid_at,contact_email,work_status,data').order('created_at', { ascending: false }).limit(300);
     if (error) throw new Error(error.message);
 
     const V = new Map();
     for (const e of events) {
       const t = new Date(e.created_at).getTime();
-      const v = V.get(e.visitor) || { id: e.visitor.slice(0, 6), first: t, last: t, source: e.source, device: e.device, max: 0, label: 'Visited only', pages: 0, lastEvent: e.event };
+      const v = V.get(e.visitor) || { id: e.visitor.slice(0, 6), first: t, last: t, source: e.source, device: e.device, max: 0, label: 'Visited only', pages: 0, lastEvent: e.event, country: '', region: '', city: '' };
       v.last = t; v.lastEvent = e.event; v.pages++;
+      if (e.country && !v.country) { v.country = e.country; v.region = e.region || ''; v.city = e.city || ''; }
       const rank = e.event === 'paid_page' ? 8 : e.event === 'pay_click' ? 7 : e.event === 'step' ? e.step : e.event === 'form_open' ? 0.5 : 0;
       if (rank > v.max) { v.max = rank; v.label = rank === 8 ? 'Reached success page' : rank === 7 ? 'Clicked pay' : rank >= 1 ? `Step ${rank} of 5` : 'Opened the form'; }
       V.set(e.visitor, v);
@@ -84,11 +93,14 @@ adminRouter.get('/admin/summary', async (req, res) => {
     const paid = (regs || []).filter((x) => x.status === 'paid' && x.paid_at && new Date(x.paid_at).getTime() >= since);
     funnel.push(['Paid (confirmed by PayFast)', paid.length]);
     const sources = {}; vs.forEach((v) => { sources[v.source] = (sources[v.source] || 0) + 1; });
+    const countries = {}, places = {};
+    vs.forEach((v) => { const c = v.country || 'Unknown'; countries[c] = (countries[c] || 0) + 1; const pl = placeLabel(v.country, v.region, v.city); places[pl] = (places[pl] || 0) + 1; });
+    vs.forEach((v) => { v.place = placeLabel(v.country, v.region, v.city); });
     const live = vs.filter((v) => now - v.last < 3e5);
     res.json({
       generated: now,
       live: { now: live.length, inForm: live.filter((v) => v.max >= 0.5 && v.max < 7).length },
-      funnel, sources, revenue: paid.length * 580,
+      funnel, sources, revenue: paid.length * 580, geoReady, countries, places,
       visitors: vs.sort((a, b) => b.last - a.last).slice(0, 40),
       registrations: (regs || []).map((x) => ({ reference: x.reference, status: x.status, created_at: x.created_at, paid_at: x.paid_at, email: x.contact_email, work: x.work_status || 'new', data: x.data })),
     });

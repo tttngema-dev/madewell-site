@@ -100,3 +100,17 @@ export function guessHosts(name) {
   for (const e of ext) { out.push(one + '.' + e); if (all !== one) out.push(all + '.' + e); }
   return [...new Set(out)].slice(0, 5);
 }
+
+/** Some departments' addresses open a webmail sign-in (Outlook Web App) instead of a home page, and its icon is Microsoft's, not theirs.
+ *  True when a page looks like that, so its icon is never used. */
+export function looksLikeMailLogin(html) {
+  const h = String(html || '').slice(0, 60000).toLowerCase();
+  const title = (/<title[^>]*>([^<]*)/i.exec(h) || [])[1] || '';
+  return /outlook|owa\b|webmail|sign in to your account|microsoft/.test(title) || /\/owa\/|owaauth|outlook\.office|outlook\.live|aadcdn\.msauth|logincdn\.msauth/.test(h);
+}
+/** An icon address that is clearly Microsoft's mail icon. */
+export function isMailIconUrl(u) { return /outlook|\/owa\/|office365|office\.com|microsoft|msauth|live\.com/i.test(String(u || '')); }
+/** Buyers whose own website or the icon services were seen returning the wrong logo: only Wikipedia / a hand-saved file is used for them. */
+export const OWN_SITE_UNRELIABLE = new Set(['dcs.gov.za']);
+/** Copies saved before this date for those hosts are ignored (they may hold the wrong icon) and fetched again. */
+export const LOGO_FIX_DATE = '2026-12-09T00:00:00Z';

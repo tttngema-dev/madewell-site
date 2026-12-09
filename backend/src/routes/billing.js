@@ -236,4 +236,22 @@ adminRouter.post('/admin/promos/:code/active', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Remove a code for good. Everyone who got free Pro from it loses Pro straight away (their saved work stays); the code can no longer be used.
+adminRouter.delete('/admin/promos/:code', async (req, res) => {
+  try {
+    const code = cleanCode(req.params.code);
+    if (!code) return res.status(400).json({ error: 'No code given.' });
+    const { data: users, error: e1 } = await supabase.from('subscriptions').select('user_id').eq('source', 'promo').eq('promo_code', code);
+    if (e1) throw e1;
+    const { error: e2 } = await supabase.from('subscriptions').delete().eq('source', 'promo').eq('promo_code', code);
+    if (e2) throw e2;
+    const { error: e3 } = await supabase.from('promo_codes').delete().eq('code', code); // redemptions go with it
+    if (e3) throw e3;
+    for (const u of users || []) {
+      try { await notify(u.user_id, { kind: 'subscription_ended', title: 'Your free Pro access has ended', body: 'The promo code ' + code + ' is no longer valid. Your saved tenders and documents are safe. You can subscribe to Pro any time.', link: 'dashboard.html', dedupeKey: 'promo-removed:' + code + ':' + u.user_id }); } catch (_) { /* a missed notice must not undo the removal */ }
+    }
+    res.json({ ok: true, revoked: (users || []).length });
+  } catch (err) { console.error('[admin promo delete]', err.message); res.status(500).json({ error: err.message }); }
+});
+
 export { checkDocAccess };

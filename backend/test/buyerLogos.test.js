@@ -34,3 +34,11 @@ test('guesses municipal website addresses from the name', () => {
   assert.ok(guessHosts('Mogale City Local Municipality').includes('mogalecity.gov.za'));
   assert.deepEqual(guessHosts('The Presidency'), ['presidency.gov.za', 'presidency.co.za', 'presidency.org.za']);
 });
+
+import { looksLikeMailLogin, isMailIconUrl } from '../src/lib/buyerLogos.js';
+test('webmail sign-in pages and Microsoft icons are not used as a buyer logo', () => {
+  assert.equal(looksLikeMailLogin('<html><head><title>Outlook</title></head>'), true);
+  assert.equal(looksLikeMailLogin('<html><head><title>Department of Health</title></head><body>Welcome</body>'), false);
+  assert.equal(isMailIconUrl('https://mail.example.gov.za/owa/auth/favicon.ico'), true);
+  assert.equal(isMailIconUrl('https://www.dcs.gov.za/favicon.ico'), false);
+});

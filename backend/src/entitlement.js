@@ -22,7 +22,17 @@ export const subscriptionInfo = (row, now = Date.now()) => effectiveState(row, n
 export async function getSubscription(userId) {
   const { data, error } = await supabase.from('subscriptions').select('*').eq('user_id', userId).maybeSingle();
   if (error) throw error;
+  if (data && data.source === 'promo' && data.promo_code && !(await promoExists(data.promo_code))) return null; // the code was removed: the free Pro it gave is gone with it
   return data || null;
+}
+
+/** Does this promo code still exist? If we cannot tell (database hiccup) we say yes: a wrong "no" would cut off someone who is entitled. */
+async function promoExists(code) {
+  try {
+    const { data, error } = await supabase.from('promo_codes').select('code').eq('code', code).maybeSingle();
+    if (error) return true;
+    return !!data;
+  } catch (_) { return true; }
 }
 
 /** The document this person may fill in for free (their first one), or null if they haven't started yet. */
@@ -126,7 +136,9 @@ export async function isPro(userId) {
 export async function proUserIds() {
   const { data, error } = await supabase.from('subscriptions').select('*').in('status', ['active', 'cancelled', 'past_due']).limit(20000);
   if (error) throw error;
-  return new Set((data || []).filter((r) => isProRow(r)).map((r) => r.user_id));
+  let live = null; // codes that still exist
+  try { const c = await supabase.from('promo_codes').select('code').limit(5000); if (!c.error) live = new Set((c.data || []).map((x) => x.code)); } catch (_) {}
+  return new Set((data || []).filter((r) => isProRow(r) && !(r.source === 'promo' && live && r.promo_code && !live.has(r.promo_code))).map((r) => r.user_id));
 }
 
 export const PRO_REQUIRED = { ok: false, code: 'pro_required', error: 'This is part of Made Well Pro.' };

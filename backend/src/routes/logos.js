@@ -1,7 +1,7 @@
 // GET /api/buyer-logo?name=<buyer name>  ->  the buyer's icon from its own website (cached), or 404 (the page then shows initials).
 import { Router } from 'express';
 import https from 'node:https';
-import { siteFor, iconCandidates, IMAGE_TYPES, BUYER_SITES, wikiUrl, wikiThumb, wikiNameUrl, nameKey, distinctive, guessHosts } from '../lib/buyerLogos.js';
+import { siteFor, iconCandidates, IMAGE_TYPES, BUYER_SITES, wikiUrl, wikiThumb, wikiNameUrl, nameKey, distinctive, guessHosts, looksLikeMailLogin, isMailIconUrl, OWN_SITE_UNRELIABLE, LOGO_FIX_DATE } from '../lib/buyerLogos.js';
 import { supabase } from '../supabase.js';
 import { getTendersForAlerts } from './tenders.js';
 
@@ -42,6 +42,7 @@ async function fromDb(host) {
   try {
     const { data } = await supabase.from('buyer_logos').select('ok, type, data_b64, fetched_at').eq('host', host).maybeSingle();
     if (!data) return null;
+    if (OWN_SITE_UNRELIABLE.has(host) && new Date(data.fetched_at) < new Date(LOGO_FIX_DATE)) return null; // may hold a wrong icon: look again
     const age = Date.now() - new Date(data.fetched_at).getTime();
     if (data.ok ? age > 180 * DAY : age > 3 * DAY) return null; // old: look again
     return data.ok ? { at: Date.now(), ok: true, type: data.type, buf: Buffer.from(data.data_b64, 'base64') } : { at: Date.now(), ok: false };
@@ -75,10 +76,12 @@ async function grab(u, why, ms) {
 async function fetchIcon(host) {
   const why = [], done = (g, src) => ({ at: Date.now(), ok: true, type: g.type, buf: g.buf, src });
   // 1. the department's own site (slow from abroad, so be patient, and try the www address too)
-  for (const h of [host, 'www.' + host]) {
+  for (const h of OWN_SITE_UNRELIABLE.has(host) ? [] : [host, 'www.' + host]) {
     let html = ''; let base = 'https://' + h + '/';
     try { const r = await get(base, 15000); if (r.ok) html = (await r.text()).slice(0, 200000); else why.push('home page ' + r.status); } catch (e) { why.push('home page unreachable'); continue; }
+    if (looksLikeMailLogin(html)) { why.push('home page is a webmail sign-in'); break; } // its icon would be Microsoft's, not theirs
     for (const u of iconCandidates(html, base).slice(0, 5)) {
+      if (isMailIconUrl(u)) continue;
       const uh = new URL(u).hostname; if (uh !== h && !uh.endsWith('.' + host)) continue;
       const g = await grab(u, why, 15000); if (g) return done(g, 'own site');
     }
@@ -90,6 +93,7 @@ async function fetchIcon(host) {
     if (wu) { const r = await wikiGet(wu); const t = r.ok ? wikiThumb(await r.json(), WIKI_CHECK[host] || '') : ''; if (t) { const g = await grab(t, why, 10000); if (g) return done(g, 'wikipedia'); } else why.push(r.ok ? 'no wikipedia picture' : 'wikipedia ' + r.status); }
   } catch (e) { why.push('wikipedia error'); }
   // 3. icon services
+  if (OWN_SITE_UNRELIABLE.has(host)) return { at: Date.now(), ok: false, why: why.slice(0, 5).join('; ') || 'no trustworthy logo found' }; // better initials than the wrong logo
   for (const u of ['https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=' + encodeURIComponent('https://www.' + host) + '&size=128', 'https://icons.duckduckgo.com/ip3/' + host + '.ico']) {
     const g = await grab(u, why, 8000); if (g) return done(g, 'icon service');
   }
@@ -105,6 +109,7 @@ async function fetchByName(name) {
       let html = '', base = 'https://' + h + '/';
       try { const r = await get(base, 8000); if (!r.ok) continue; html = (await r.text()).slice(0, 200000); } catch (_) { continue; }
       if (!words.some((w) => html.toLowerCase().includes(w))) { why.push(h + ' is a different site'); continue; }
+      if (looksLikeMailLogin(html)) { why.push(h + ' is a webmail sign-in'); continue; }
       for (const u of iconCandidates(html, base).slice(0, 4)) { const uh = new URL(u).hostname; if (uh !== h && !uh.endsWith('.' + h)) continue; const g = await grab(u, why, 8000); if (g) return { at: Date.now(), ok: true, type: g.type, buf: g.buf, src: 'own site (guessed)' }; }
     } finally { extraOk.delete(h); }
   }
