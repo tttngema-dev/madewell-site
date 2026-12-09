@@ -25,39 +25,103 @@
 .adm select,.adm input{background:var(--paper);color:var(--stage);border-radius:8px;border:0;padding:.5rem .7rem;font:inherit}
 #login{max-width:360px;margin:20vh auto;padding:0 1rem;display:grid;gap:.8rem}
 #err{color:#ff9d9d}.pro-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.6rem 0}.pro-form label{display:grid;gap:.25rem;font-size:.85rem;color:var(--soft)}.pro-form small{color:var(--soft);font-size:.75rem}.off{opacity:.5}.muted{color:var(--soft);font-size:.85rem}
+
+/* ---- organised admin: section tabs + collapsible panels ---- */
+.anav{position:sticky;top:0;z-index:20;display:flex;gap:.4rem;overflow-x:auto;padding:.6rem 1rem;margin:0 -1rem;background:rgba(11,23,48,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);scrollbar-width:none}
+.anav::-webkit-scrollbar{display:none}
+.anav button{flex:none;display:inline-flex;align-items:center;gap:.45rem;background:var(--stage-2);color:var(--paper);border:1px solid var(--line);border-radius:999px;padding:.5rem 1rem;cursor:pointer;font:inherit;font-weight:600;font-size:.92rem;min-height:2.6rem}
+.anav button.on{border-color:var(--gold);color:var(--bulb);background:rgba(245,166,35,.12)}
+.anav .nb{min-width:1.35rem;padding:0 .4rem;border-radius:999px;background:#ff5a3c;color:#fff;font-size:.75rem;font-weight:700;line-height:1.35rem;text-align:center}
+.anav .nb:empty,.anav .nb[hidden]{display:none}
+.asec[hidden]{display:none}
+.asec>h1{font-family:var(--serif);font-size:1.5rem;margin:1.2rem 0 .2rem}
+.asec>.sub{color:var(--soft);margin:0 0 1rem;font-size:.92rem}
+.panel{background:var(--stage-2);border:1px solid var(--line);border-radius:14px;margin:.8rem 0;overflow:hidden}
+.panel-h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:.7rem;width:100%;padding:.9rem 1.1rem;cursor:pointer;min-height:3rem}
+.panel-h:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.panel-h .t{flex:1;font-family:var(--serif);font-size:1.1rem;color:var(--paper)}
+.panel-h .t small{display:block;font-family:inherit;font-size:.8rem;color:var(--soft);font-weight:400;margin-top:.1rem}
+.panel-h .ct{font-size:.8rem;color:var(--bulb);border:1px solid var(--line);border-radius:999px;padding:.05rem .6rem}
+.panel-h .chev{width:.6rem;height:.6rem;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);transition:transform .15s;margin:0 .3rem .25rem 0}
+.panel.closed .chev{transform:rotate(-45deg);margin:0 .3rem 0 0}
+.panel-b{padding:0 1.1rem 1.1rem}
+.panel.closed .panel-b{display:none}
+.panel .cards{margin-top:.2rem}.panel .card{background:rgba(255,255,255,.04)}
+.panel .reg{background:rgba(255,255,255,.03)}
+.where{display:grid;gap:.35rem}
+.where .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.7rem;align-items:center;font-size:.95rem}
+.where .row i{display:block;height:6px;border-radius:4px;background:linear-gradient(90deg,var(--gold),var(--bulb));margin-top:.2rem}
+.btn-danger{background:#7a2a2a;color:#fff;border:0;border-radius:8px;padding:.4rem .8rem;cursor:pointer;font:inherit;font-size:.85rem}
+.btn-quiet{background:transparent;color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:.4rem .8rem;cursor:pointer;font:inherit;font-size:.85rem}
+.row-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+@media(max-width:640px){.panel-h{padding:.8rem .9rem}.panel-b{padding:0 .9rem .9rem}.bar{grid-template-columns:minmax(90px,130px) 1fr 70px}}
 </style></head>
 <body>
 <header class="top"><a class="brand" href="index.html"><img src="logo.png" alt="Made Well" width="57" height="84" /></a><nav><span id="upd" class="muted"></span></nav></header>
 <div id="login"><h2 style="font-family:var(--serif)">Admin</h2><input id="pw" type="password" placeholder="Password" autocomplete="current-password" /><button class="btn" id="go">Log in</button><p id="err"></p></div>
 <main class="adm" id="app" hidden>
-  <div class="tabs" id="range"><button data-r="today" class="on">Today</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button></div>
-  <div class="cards" id="cards"></div>
-  <h2>Where people stop</h2><div id="funnel"></div>
-  <h2>Where visitors come from</h2><div id="sources" class="muted"></div>
-  <h2>Recent visitors</h2><div class="wrap"><table class="tbl"><thead><tr><th>Last seen</th><th>Got as far as</th><th>Device</th><th>From</th></tr></thead><tbody id="visitors"></tbody></table></div>
-  <h2>Buyer logos</h2>
-  <p class="muted">Finds each department's logo on its own website and saves it. Run it once after setting up; it takes a minute.</p>
-  <p><button type="button" id="logo-go">Fetch all buyer logos</button> <span id="logo-out" class="muted"></span></p>
-  <h2>Creators (affiliates)</h2>
-  <p class="muted">Approve creators, record payouts (needs R200 approved), and reverse a commission after a refund.</p>
-  <div class="wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Code</th><th>Status</th><th>Clicks / sign-ups / paid</th><th>Pending</th><th>Ready to pay</th><th>Paid</th><th>Pay to</th><th></th></tr></thead><tbody id="aff-rows"></tbody></table></div>
-  <p id="aff-err" class="muted"></p>
-  <h2>Pro plan &amp; promo codes</h2>
-  <div class="cards" id="pro-cards"></div>
-  <p class="muted" id="pro-note"></p>
-  <form id="promo-form" class="pro-form" autocomplete="off">
-    <label>New code<input name="code" placeholder="e.g. FRIENDS2026" maxlength="30" required /></label>
-    <label>Free days<input name="days" type="number" min="1" placeholder="empty = no end date" /><small>Empty = free with no end date</small></label>
-    <label>How many people<input name="max_uses" type="number" min="1" placeholder="empty = unlimited" /></label>
-    <label>Code stops working on<input name="expires_at" type="date" /></label>
-    <label>Note for you<input name="note" maxlength="120" placeholder="who it is for" /></label>
-    <label>&nbsp;<button class="btn small" type="submit">Create code</button></label>
-  </form>
-  <p id="promo-err" class="muted"></p>
-  <div class="wrap"><table class="tbl"><thead><tr><th>Code</th><th>Gives</th><th>Used</th><th>Stops</th><th>Note</th><th></th></tr></thead><tbody id="promo-rows"></tbody></table></div>
-  <h2>Pro members</h2>
-  <div class="wrap"><table class="tbl"><thead><tr><th>Email</th><th>How</th><th>Status</th><th>Until</th></tr></thead><tbody id="pro-people"></tbody></table></div>
-  <h2>Registrations</h2><input id="q" placeholder="Search name, reference or email" style="width:100%;max-width:420px;margin-bottom:.5rem" /><div id="regs"></div>
+  <nav class="anav" id="anav" aria-label="Admin sections">
+    <button type="button" data-sec="overview" class="on">Overview</button>
+    <button type="button" data-sec="registrations">Registrations <span class="nb" id="nb-regs" hidden></span></button>
+    <button type="button" data-sec="creators">Creators <span class="nb" id="nb-aff" hidden></span></button>
+    <button type="button" data-sec="pro">Pro &amp; promo codes</button>
+    <button type="button" data-sec="tools">Tools</button>
+  </nav>
+
+  <section class="asec" id="sec-overview">
+    <h1>Overview</h1><p class="sub">How the site is doing. Everything here refreshes by itself.</p>
+    <div class="tabs" id="range"><button data-r="today" class="on">Today</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button></div>
+    <div class="cards" id="cards"></div>
+    <section class="panel" data-p="funnel"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Where people stop<small>From visiting to paying</small></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b"><div id="funnel"></div></div></section>
+    <section class="panel" data-p="where"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Where visitors are<small>Country, province and city, worked out from the connection. The address itself is not saved.</small></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b"><p class="muted" id="geo-note"></p><div class="where" id="where"></div></div></section>
+    <section class="panel" data-p="sources"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Where visitors come from<small>Facebook, Google, WhatsApp, direct…</small></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b"><div id="sources" class="muted"></div></div></section>
+    <section class="panel" data-p="visitors"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Recent visitors<small>The last 40</small></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b"><div class="wrap"><table class="tbl"><thead><tr><th>Last seen</th><th>Location</th><th>Got as far as</th><th>Device</th><th>From</th></tr></thead><tbody id="visitors"></tbody></table></div></div></section>
+  </section>
+
+  <section class="asec" id="sec-registrations" hidden>
+    <h1>Company registrations</h1><p class="sub">People who started or paid for a company registration. Open one to see the details and update its progress.</p>
+    <input id="q" placeholder="Search name, reference or email" style="width:100%;max-width:420px;margin-bottom:.5rem" />
+    <div id="regs"></div>
+  </section>
+
+  <section class="asec" id="sec-creators" hidden>
+    <h1>Creators (affiliates)</h1><p class="sub">Approve creators, record payouts (needs R200 approved), and reverse a commission after a refund.</p>
+    <section class="panel" data-p="aff-all"><button type="button" class="panel-h" aria-expanded="true"><span class="t">All creators<small id="aff-sub"></small></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b">
+      <div class="wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Code</th><th>Status</th><th>Clicks / sign-ups / paid</th><th>Pending</th><th>Ready to pay</th><th>Paid</th><th>Pay to</th><th></th></tr></thead><tbody id="aff-rows"></tbody></table></div>
+      <p id="aff-err" class="muted"></p>
+    </div></section>
+  </section>
+
+  <section class="asec" id="sec-pro" hidden>
+    <h1>Pro plan &amp; promo codes</h1><p class="sub">Who has Pro, and the codes that give it away free.</p>
+    <p class="muted" id="pro-note"></p>
+    <div class="cards" id="pro-cards"></div>
+    <section class="panel closed" data-p="newcode"><button type="button" class="panel-h" aria-expanded="false"><span class="t">Make a new promo code</span><span class="chev" aria-hidden="true"></span></button><div class="panel-b">
+      <form id="promo-form" class="pro-form" autocomplete="off">
+        <label>New code<input name="code" placeholder="e.g. FRIENDS2026" maxlength="30" required /></label>
+        <label>Free days<input name="days" type="number" min="1" placeholder="empty = no end date" /><small>Empty = free with no end date</small></label>
+        <label>How many people<input name="max_uses" type="number" min="1" placeholder="empty = unlimited" /></label>
+        <label>Code stops working on<input name="expires_at" type="date" /></label>
+        <label>Note for you<input name="note" maxlength="120" placeholder="who it is for" /></label>
+        <label>&nbsp;<button class="btn small" type="submit">Create code</button></label>
+      </form>
+      <p id="promo-err" class="muted"></p>
+    </div></section>
+    <section class="panel" data-p="codes"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Promo codes<small>Turn off = nobody new can use it. Remove = it is deleted and everyone using it loses Pro now.</small></span><span class="ct" id="ct-codes"></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b">
+      <div class="wrap"><table class="tbl"><thead><tr><th>Code</th><th>Gives</th><th>Used</th><th>Stops</th><th>Note</th><th></th></tr></thead><tbody id="promo-rows"></tbody></table></div>
+    </div></section>
+    <section class="panel" data-p="people"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Pro members</span><span class="ct" id="ct-people"></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b">
+      <div class="wrap"><table class="tbl"><thead><tr><th>Email</th><th>How</th><th>Status</th><th>Until</th></tr></thead><tbody id="pro-people"></tbody></table></div>
+    </div></section>
+  </section>
+
+  <section class="asec" id="sec-tools" hidden>
+    <h1>Tools</h1><p class="sub">Things you run now and then.</p>
+    <section class="panel" data-p="logos"><button type="button" class="panel-h" aria-expanded="true"><span class="t">Buyer logos<small>Finds each department's logo and saves it</small></span><span class="chev" aria-hidden="true"></span></button><div class="panel-b">
+      <p class="muted">Run it once after setting up; it takes a minute. Run it again if a logo is wrong.</p>
+      <p><button type="button" id="logo-go" class="btn small">Fetch all buyer logos</button> <span id="logo-out" class="muted"></span></p>
+    </div></section>
+  </section>
 </main>
 <script>
 const API = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:4000' : 'https://madewell-backend.onrender.com';
@@ -66,6 +130,36 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const LABEL = { new: 'New', waiting_docs: 'Waiting for documents', submitted: 'Submitted to CIPC', done: 'Done' };
 let key = sessionStorage.getItem('mw_admin') || '', range = 'today', timer, last = null, openRef = null;
 const ago = (t) => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+
+// ---- sections and collapsible panels (their open/closed state is remembered)
+const closedKey = 'mw_admin_closed';
+const closedSet = (() => { try { return new Set(JSON.parse(sessionStorage.getItem(closedKey) || '[]')); } catch (_) { return new Set(); } })();
+const openedSet = new Set(); // panels that start closed but were opened by hand
+const saveClosed = () => { try { sessionStorage.setItem(closedKey, JSON.stringify([...closedSet])); } catch (_) {} };
+function panelHtml(id, title, count, body, startOpen = true, force = false) {
+  const open = force || openedSet.has(id) ? true : closedSet.has(id) ? false : startOpen;
+  return `<section class="panel${open ? '' : ' closed'}" data-p="${esc(id)}"><button type="button" class="panel-h" aria-expanded="${open}"><span class="t">${title}</span>${count != null ? `<span class="ct">${esc(count)}</span>` : ''}<span class="chev" aria-hidden="true"></span></button><div class="panel-b">${body}</div></section>`;
+}
+document.addEventListener('click', (e) => {
+  const h = e.target.closest('.panel-h'); if (!h) return;
+  const p = h.closest('.panel'), id = p.dataset.p, nowClosed = !p.classList.contains('closed');
+  p.classList.toggle('closed', nowClosed); h.setAttribute('aria-expanded', String(!nowClosed));
+  if (nowClosed) { closedSet.add(id); openedSet.delete(id); } else { closedSet.delete(id); openedSet.add(id); }
+  saveClosed();
+});
+document.querySelectorAll('section.panel[data-p]').forEach((p) => { // static panels: apply the remembered state
+  const id = p.dataset.p; if (closedSet.has(id)) { p.classList.add('closed'); p.querySelector('.panel-h').setAttribute('aria-expanded', 'false'); }
+});
+const SECS = ['overview', 'registrations', 'creators', 'pro', 'tools'];
+function showSec(name, push) {
+  if (!SECS.includes(name)) name = 'overview';
+  SECS.forEach((n) => { $('#sec-' + n).hidden = n !== name; });
+  document.querySelectorAll('#anav [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === name));
+  try { if (push && location.hash !== '#' + name) history.pushState(null, '', '#' + name); } catch (_) {}
+  window.scrollTo({ top: 0 });
+}
+$('#anav').addEventListener('click', (e) => { const b = e.target.closest('[data-sec]'); if (b) showSec(b.dataset.sec, true); });
+window.addEventListener('popstate', () => showSec(location.hash.slice(1), false));
 async function api(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-admin-key': key } });
   const j = await r.json().catch(() => ({}));
@@ -79,16 +173,21 @@ function details(x) {
     'Shareholders: ' + (d.shareholders || []).map((s) => `${s.name} ${s.pct}%`).join(', '), '',
     `Registered office: ${d.registered_address}`, `Postal: ${d.postal_address}`, `Company email: ${d.company_email || '-'}`, `Year-end: ${d.financial_year_end}`].join('\n');
 }
+function regCard(x) {
+  const paid = x.status === 'paid', nm = x.data?.register_without_name ? 'Name chosen later' : (x.data?.names || [])[0] || '-';
+  return `<div class="reg" data-ref="${esc(x.reference)}"><div class="top2"><b>${esc(nm)}</b><span><span class="pill ${paid ? 'paid' : 'wait'}">${paid ? 'Paid' : 'Awaiting payment'}</span></span></div>
+      <div class="muted">${esc(x.data?.directors?.[0]?.name || '')} · ${esc(x.email || '')} · ${new Date(x.created_at).toLocaleString()}</div>
+      ${openRef === x.reference ? `<div class="detail">${esc(details(x))}</div><p style="margin-top:.6rem">Progress: <select data-st="${esc(x.reference)}">${Object.entries(LABEL).map(([k, v]) => `<option value="${k}" ${x.work === k ? 'selected' : ''}>${v}</option>`).join('')}</select></p>` : (paid ? `<div class="muted">${LABEL[x.work] || 'New'}</div>` : '')}</div>`;
+}
 function renderRegs() {
   if (!last) return;
   const q = $('#q').value.toLowerCase();
   const rows = last.registrations.filter((x) => !q || JSON.stringify([x.reference, x.email, x.data?.names, x.data?.directors?.map((d) => d.name)]).toLowerCase().includes(q));
-  $('#regs').innerHTML = rows.map((x) => {
-    const paid = x.status === 'paid', nm = x.data?.register_without_name ? 'Name chosen later' : (x.data?.names || [])[0] || '-';
-    return `<div class="reg" data-ref="${esc(x.reference)}"><div class="top2"><b>${esc(nm)}</b><span><span class="pill ${paid ? 'paid' : 'wait'}">${paid ? 'Paid' : 'Awaiting payment'}</span></span></div>
-      <div class="muted">${esc(x.data?.directors?.[0]?.name || '')} · ${esc(x.email || '')} · ${new Date(x.created_at).toLocaleString()}</div>
-      ${openRef === x.reference ? `<div class="detail">${esc(details(x))}</div><p style="margin-top:.6rem">Progress: <select data-st="${esc(x.reference)}">${Object.entries(LABEL).map(([k, v]) => `<option value="${k}" ${x.work === k ? 'selected' : ''}>${v}</option>`).join('')}</select></p>` : (paid ? `<div class="muted">${LABEL[x.work] || 'New'}</div>` : '')}</div>`;
-  }).join('') || '<p class="muted">Nothing yet.</p>';
+  const todo = rows.filter((x) => x.status === 'paid' && x.work !== 'done'), wait = rows.filter((x) => x.status !== 'paid'), done = rows.filter((x) => x.status === 'paid' && x.work === 'done');
+  const all = last.registrations, needs = all.filter((x) => x.status === 'paid' && x.work !== 'done').length;
+  const nb = $('#nb-regs'); nb.textContent = needs || ''; nb.hidden = !needs;
+  const grp = (id, title, list, startOpen) => panelHtml(id, title, list.length, list.map(regCard).join('') || '<p class="muted">Nothing here.</p>', startOpen, !!q && list.length > 0);
+  $('#regs').innerHTML = rows.length || !q ? grp('reg-todo', 'Paid, still to do<small>Work through these first</small>', todo, true) + grp('reg-wait', 'Awaiting payment<small>Started the form but has not paid</small>', wait, false) + grp('reg-done', 'Finished', done, false) : '<p class="muted">No registration matches that search.</p>';
 }
 function render(s) {
   last = s;
@@ -97,7 +196,11 @@ function render(s) {
   const top = Math.max(1, s.funnel[0][1]);
   $('#funnel').innerHTML = s.funnel.map(([l, n], i) => `<div class="bar"><span>${l}</span><i style="width:${Math.max(1, (n / top) * 100)}%"></i><span>${n} <small>${i && s.funnel[i - 1][1] ? '−' + Math.round((1 - n / s.funnel[i - 1][1]) * 100) + '%' : ''}</small></span></div>`).join('');
   $('#sources').textContent = Object.entries(s.sources).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'No visits yet';
-  $('#visitors').innerHTML = s.visitors.map((v) => `<tr><td>${ago(v.last)}</td><td>${esc(v.label)}</td><td>${v.device === 'mobile' ? 'Phone' : 'Computer'}</td><td>${esc(v.source)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No visits in this period.</td></tr>';
+  $('#visitors').innerHTML = s.visitors.map((v) => `<tr><td>${ago(v.last)}</td><td>${esc(v.place || 'Unknown')}</td><td>${esc(v.label)}</td><td>${v.device === 'mobile' ? 'Phone' : 'Computer'}</td><td>${esc(v.source)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No visits in this period.</td></tr>';
+  const pl = Object.entries(s.places || {}).sort((a, b) => b[1] - a[1]).slice(0, 15), topN = Math.max(1, ...(pl.map((x) => x[1])));
+  const known = pl.some(([k]) => k !== 'Unknown');
+  $('#geo-note').textContent = s.geoReady === false ? 'Locations are not switched on yet. Run backend/sql/v23_site_geo.sql in Supabase, and new visits will show where they came from.' : (known ? '' : 'No locations yet. They appear for new visits from now on.');
+  $('#where').innerHTML = pl.map(([k, n]) => `<div class="row"><div>${esc(k)}<i style="width:${Math.max(3, (n / topN) * 100)}%"></i></div><b>${n}</b></div>`).join('');
   $('#upd').textContent = 'Updated ' + new Date().toLocaleTimeString();
   renderRegs();
 }
@@ -105,7 +208,8 @@ async function loadPro() {
   try {
     const p = await api('/api/admin/pro'); const miss = p.setup_missing || []; $('#pro-note').style.color = miss.length ? '#ff9d9d' : ''; $('#pro-note').textContent = miss.length ? 'SETUP INCOMPLETE: missing ' + miss.join(', ') + '. Run backend/sql/run_this_once.sql in the Supabase SQL editor. Until you do, free downloads are blocked for safety.' : '';
     $('#pro-cards').innerHTML = [[p.counts.paying, 'Paying R' + p.price + '/month'], ['R' + p.mrr, 'Monthly income'], [p.counts.promo, 'Free with a code'], [p.counts.cancelling, 'Not renewing']].map(([n, l]) => `<div class="card"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
-    $('#promo-rows').innerHTML = p.codes.map((c) => `<tr class="${c.active ? '' : 'off'}"><td><b>${esc(c.code)}</b></td><td>${c.days ? c.days + ' days' : 'No end date'}</td><td>${c.uses}${c.max_uses ? ' / ' + c.max_uses : ''}</td><td>${c.expires_at ? new Date(c.expires_at).toLocaleDateString() : 'Never'}</td><td>${esc(c.note || '')}</td><td><button class="btn small" data-code="${esc(c.code)}" data-on="${c.active ? '0' : '1'}">${c.active ? 'Turn off' : 'Turn on'}</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No codes yet. Make one above.</td></tr>';
+    $('#promo-rows').innerHTML = p.codes.map((c) => `<tr class="${c.active ? '' : 'off'}"><td><b>${esc(c.code)}</b></td><td>${c.days ? c.days + ' days' : 'No end date'}</td><td>${c.uses}${c.max_uses ? ' / ' + c.max_uses : ''}</td><td>${c.expires_at ? new Date(c.expires_at).toLocaleDateString() : 'Never'}</td><td>${esc(c.note || '')}</td><td><div class="row-actions"><button class="btn-quiet" data-code="${esc(c.code)}" data-on="${c.active ? '0' : '1'}">${c.active ? 'Turn off' : 'Turn on'}</button><button class="btn-danger" data-remove="${esc(c.code)}" data-uses="${c.uses || 0}">Remove</button></div></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No codes yet. Make one above.</td></tr>';
+    $('#ct-codes').textContent = p.codes.length; $('#ct-people').textContent = p.people.length;
     $('#pro-people').innerHTML = p.people.map((x) => `<tr><td>${esc(x.email || '')}</td><td>${x.source === 'promo' ? 'Code ' + esc(x.code || '') : 'Pays monthly'}</td><td>${x.pro ? (x.status === 'cancelled' ? 'Ends, not renewing' : 'Active') : 'Ended'}</td><td>${x.until ? new Date(x.until).toLocaleDateString() : 'No end date'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nobody yet.</td></tr>';
   } catch (e) { $('#pro-note').textContent = 'Pro plan data not available: ' + e.message + '. Run backend/sql/subscriptions.sql in Supabase.'; }
 }
@@ -115,6 +219,15 @@ $('#promo-form').onsubmit = async (e) => {
   catch (err) { $('#promo-err').textContent = err.message; }
 };
 $('#promo-rows').onclick = async (e) => {
+  const rm = e.target.closest('button[data-remove]');
+  if (rm) {
+    const code = rm.dataset.remove, n = parseInt(rm.dataset.uses, 10) || 0;
+    if (!confirm('Remove the code ' + code + '?\n\nThe code is deleted and cannot be used again.' + (n ? '\n' + n + ' ' + (n === 1 ? 'person' : 'people') + ' who got Pro with it will lose Pro straight away (their saved work stays).' : ''))) return;
+    rm.disabled = true;
+    try { const r = await api('/api/admin/promos/' + encodeURIComponent(code), { method: 'DELETE' }); loadPro(); if (r.revoked) alert(r.revoked + (r.revoked === 1 ? ' person' : ' people') + ' no longer ' + (r.revoked === 1 ? 'has' : 'have') + ' Pro.'); }
+    catch (err) { rm.disabled = false; alert(err.message); }
+    return;
+  }
   const b = e.target.closest('button[data-code]'); if (!b) return;
   try { await api('/api/admin/promos/' + encodeURIComponent(b.dataset.code) + '/active', { method: 'POST', body: JSON.stringify({ active: b.dataset.on === '1' }) }); loadPro(); } catch (err) { alert(err.message); }
 };
@@ -122,7 +235,7 @@ async function load() { loadPro(); try { render(await api('/api/admin/summary?ra
 function logout() { sessionStorage.removeItem('mw_admin'); key = ''; clearInterval(timer); $('#app').hidden = true; $('#login').hidden = false; }
 async function start() {
   try { localStorage.setItem('mw_internal', '1'); } catch (e) {}  // keep your own visits out of the statistics
-  $('#login').hidden = true; $('#app').hidden = false; await load(); loadAff(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) load(); }, 20000);
+  $('#login').hidden = true; $('#app').hidden = false; showSec(location.hash.slice(1), false); await load(); loadAff(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) load(); }, 20000);
 }
 $('#go').onclick = async () => {
   key = $('#pw').value; $('#err').textContent = '';
@@ -164,6 +277,8 @@ const payTxt = (p) => !p ? 'not given' : p.legacy ? esc(p.legacy) : [p.holder, p
 async function loadAff() {
   try {
     const r = await api('/api/admin/affiliates'); $('#aff-err').textContent = r.items.length ? '' : 'No creators yet.';
+    const pend = r.items.filter((a) => a.status === 'pending').length; const nbA = $('#nb-aff'); nbA.textContent = pend || ''; nbA.hidden = !pend;
+    $('#aff-sub').textContent = r.items.length + (r.items.length === 1 ? ' creator' : ' creators') + (pend ? ' · ' + pend + ' waiting for approval' : '');
     $('#aff-rows').innerHTML = r.items.map((a) => { const s = a.stats, t = s && s.totals;
       return `<tr><td>${esc(a.display_name)}<br><small>${esc(a.email || '')}</small></td><td>${esc(a.code)}</td><td>${esc(a.status)}</td>` +
         `<td>${s ? `${s.clicks} / ${s.registrations} / ${s.paid_subscribers}` : '-'}</td><td>${t ? money(t.pending) : '-'}</td><td>${t ? money(t.approved) : '-'}</td><td>${t ? money(t.paid) : '-'}</td><td><small>${payTxt(a.payout)}</small></td>` +
