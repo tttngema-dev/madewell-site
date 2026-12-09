@@ -413,7 +413,6 @@
         <span class="dv-sep"></span>
         <button type="button" class="dv-btn dv-ico" data-act="size-down" aria-label="Smaller text" title="Smaller text">A−</button>
         <button type="button" class="dv-btn dv-ico" data-act="size-up" aria-label="Larger text" title="Larger text">A+</button>
-        <button type="button" class="dv-btn dv-ico dv-del" data-act="delete" aria-label="Delete selected" title="Delete selected box">🗑</button>
         <span class="dv-sep"></span>
         <button type="button" class="dv-btn dv-ico" data-act="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>&#8630;</button>
         <button type="button" class="dv-btn dv-ico" data-act="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>&#8631;</button>
@@ -457,6 +456,13 @@
     document.body.appendChild(root);
     document.body.style.overflow = 'hidden';
 
+    // Back closes the document and leaves you on the page you opened it from (same scroll spot, same tab).
+    let histPushed = false;
+    try { history.pushState(Object.assign({}, history.state, { mwdv: 1 }), '', location.href); histPushed = true; } catch (_) {}
+    const onHistPop = () => { if (histPushed) { histPushed = false; close(); } };
+    global.addEventListener('popstate', onHistPop);
+    global.__mwDvOpen = (global.__mwDvOpen || 0) + 1;
+
     const $ = (s) => root.querySelector(s);
     const pagesEl = $('.dv-pages');
     const scrollEl = $('.dv-scroll');
@@ -469,15 +475,11 @@
     btnDownload.type = 'button'; btnDownload.className = 'dv-btn'; btnDownload.dataset.act = 'download';
     btnDownload.innerHTML = editable ? '<span class="dv-l">Download PDF</span><span class="dv-s">Download</span>' : 'Download';
     btnDownload.disabled = true;
-    let btnReview = null;
-    if (editable) { btnReview = document.createElement('button'); btnReview.type = 'button'; btnReview.className = 'dv-btn'; btnReview.dataset.act = 'review'; btnReview.innerHTML = '<span class="dv-l">Review before sending</span><span class="dv-s">Review</span>'; btnReview.disabled = true; actionsEl.appendChild(btnReview); }
+    // Review and Email were removed on purpose: Download is the one action when filling in.
+    const btnReview = null, btnEmail = null;
+    if (editable) btnDownload.classList.add('dv-primary');
     actionsEl.appendChild(btnDownload);
-    let btnEmail = null;
-    if (editable) {
-      btnEmail = document.createElement('button');
-      btnEmail.type = 'button'; btnEmail.className = 'dv-btn dv-primary'; btnEmail.dataset.act = 'email'; btnEmail.innerHTML = '<span class="dv-l">Email document</span><span class="dv-s">Email</span>'; btnEmail.disabled = true;
-      actionsEl.appendChild(btnEmail);
-    } else if (o.onFill) {
+    if (!editable && o.onFill) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'dv-btn dv-primary'; b.dataset.act = 'fill';
       b.innerHTML = '<span class="dv-l">' + esc(o.fillLabel || 'Fill in document') + '</span><span class="dv-s">Fill in</span>';
@@ -971,6 +973,27 @@
       state.items.filter((it) => it.page === p.n).forEach((it) => ov.appendChild(makeItemEl(it)));
     }
 
+    // Corner handle for stamps and signatures: drag to make them bigger or smaller, proportions stay the same.
+    function makeScaleGrip(it, place, label) {
+      const grip = document.createElement('span');
+      grip.className = 'dv-grip'; grip.title = 'Drag the corner to resize'; grip.setAttribute('aria-label', label);
+      grip.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation(); select(it.id);
+        const sx = e.clientX, sy = e.clientY, ow = it.w, oh = it.h, ratio = oh / ow, p = state.pages[it.page - 1];
+        const move = (ev) => {
+          const dx = (ev.clientX - sx) / state.scale, dy = (ev.clientY - sy) / state.scale;
+          let w = ow + (dx + dy / ratio) / 2;
+          const maxW = Math.max(30, Math.min(p.w - it.x, (p.h - it.y) / ratio));
+          w = Math.max(30, Math.min(maxW, w));
+          it.w = w; it.h = w * ratio;
+          place();
+        };
+        const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); touch(); };
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      });
+      return grip;
+    }
+
     function makeItemEl(it) {
       const s = state.scale;
       const wrap = document.createElement('div');
@@ -1016,6 +1039,7 @@
         img.src = stampUrl(it.spec); img.alt = 'Company stamp'; img.draggable = false;
         wrap.insertBefore(img, wrap.firstChild);
         wrap.tabIndex = 0;
+        wrap.appendChild(makeScaleGrip(it, place, 'Resize stamp'));
       } else if (it.type === 'signature') {
         const sg = sigStore.get(it.sigKey) || state.sigs[it.sigKey];
         const img = document.createElement('img');
@@ -1023,6 +1047,7 @@
         img.alt = 'Your signature'; img.draggable = false;
         wrap.insertBefore(img, wrap.firstChild);
         wrap.tabIndex = 0;
+        wrap.appendChild(makeScaleGrip(it, place, 'Resize signature'));
       } else {
         const ta = document.createElement('textarea');
         ta.value = it.text || '';
@@ -1828,9 +1853,9 @@
     const TOUR = [
       ['Add text', 'Tap <b>+ Text</b>, then tap the page where the words should go. Type, then drag the box to move it. Tap a value in <b>Company details</b> to fill it in without typing.'],
       ['Ticks, crosses and dates', 'Use <b>Tick</b> to choose a tick, cross or circle, then tap a box on the page. <b>Date</b> puts today&rsquo;s date where you tap.'],
-      ['Stamp and signature', '<b>Stamp</b> adds your company stamp from your profile. <b>Sign</b> lets you draw your signature with a finger or mouse. You can resize or delete them any time.'],
-      ['Saving', 'Your work saves by itself. The words at the top tell you where it is: saved to your account, or only on this device. If something cannot be saved we say so, and <b>Undo</b> and <b>Redo</b> are always next to the bin.'],
-      ['Review, download and email', 'Press <b>Review before sending</b> for a short checklist, then <b>Download PDF</b> or <b>Email document</b>. The checklist is a helper; it does not check the bid against the official requirements for you.'],
+      ['Stamp and signature', '<b>Stamp</b> adds your company stamp from your profile. <b>Sign</b> lets you draw your signature with a finger or mouse. Drag the round corner handle to resize them, or tap the × to remove them.'],
+      ['Saving', 'Your work saves by itself. The words at the top tell you where it is: saved to your account, or only on this device. If something cannot be saved we say so, and <b>Undo</b> and <b>Redo</b> are always in the toolbar.'],
+      ['Download', 'When you are done, press <b>Download PDF</b>. Always check the document against the official bid requirements before you submit it.'],
     ];
     function openTutorial(force) {
       if (!force) { try { if (localStorage.getItem('mw:pdf-tutorial')) return; } catch (_) { return; } }
@@ -2025,6 +2050,9 @@
     async function close() {
       if (state.closed) return;
       state.closed = true;
+      global.removeEventListener('popstate', onHistPop);
+      global.__mwDvOpen = Math.max(0, (global.__mwDvOpen || 1) - 1);
+      if (histPushed) { histPushed = false; global.__mwDvClosing = true; try { history.back(); } catch (_) {} setTimeout(() => { global.__mwDvClosing = false; }, 400); }
       if (editable && state.dirty) { try { await saveNow(); } catch (_) {} }
       document.removeEventListener('keydown', onKey);
       clearTimeout(retryTimer); clearTimeout(hist.timer);

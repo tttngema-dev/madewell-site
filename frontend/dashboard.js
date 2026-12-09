@@ -349,15 +349,22 @@
   }
 
   // ---- tabs ----
-  function showTab(name) {
+  // Each tab is a history entry, so Back goes to the tab you were on before, not out of the dashboard.
+  function tabFromHash() { return location.hash === '#profile' ? 'profile' : location.hash === '#alerts' ? 'alerts' : 'tenders'; }
+  function showTab(name, o) {
+    o = o || {};
     document.querySelectorAll('.dash-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
     document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
-    try { history.replaceState(null, '', name === 'profile' || name === 'alerts' ? '#' + name : location.pathname + location.search); } catch (_) {}
+    if (o.fromHistory) return;
+    const url = name === 'profile' || name === 'alerts' ? location.pathname + '#' + name : location.pathname + location.search;
+    if (url === location.pathname + location.search + location.hash) return;
+    try { history[o.replace ? 'replaceState' : 'pushState'](null, '', url); } catch (_) {}
   }
   document.querySelectorAll('.dash-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-  if (location.hash === '#profile') showTab('profile');
-  if (location.hash === '#alerts') showTab('alerts');
-  window.addEventListener('hashchange', () => { if (location.hash === '#alerts') showTab('alerts'); else if (location.hash === '#profile') showTab('profile');; });
+  if (location.hash === '#profile') showTab('profile', { replace: true });
+  if (location.hash === '#alerts') showTab('alerts', { replace: true });
+  window.addEventListener('hashchange', () => showTab(tabFromHash(), { fromHistory: true }));
+  window.addEventListener('popstate', () => showTab(tabFromHash(), { fromHistory: true }));
   window.MWDash = { showTab: (n) => showTab(n), toast: (t, e) => toast(t, e) };
 
   // ---- your own quick-fill items (kept for good, shown in the document editor) ----

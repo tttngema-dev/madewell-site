@@ -22,7 +22,7 @@
   let st = S.fromParams(location.search);       // the search, as one object
   let items = [], total = 0, openCount = 0;
   let reqSeq = 0, reqCtl = null;                 // newest request wins
-  let currentOcid = null, currentItem = null, detailToken = 0, detailPushed = false, lastFocus = null, tab = 'details';
+  let currentOcid = null, currentItem = null, detailToken = 0, detailPushed = false, lastFocus = null, tab = 'details', canBackDash = false;
   let savedMap = new Map();                      // ocid -> saved row, for the signed-in person
   let signedIn = false;
 
@@ -85,6 +85,7 @@
   function pushOrReplace(push) {
     const url = urlFor(st, currentOcid);
     if (url === location.pathname + location.search) return;
+    if (push) canBackDash = false; // we have moved on inside this page: Back is no longer "straight to the dashboard"
     try { history[push ? 'pushState' : 'replaceState']({ mw: 1 }, '', url); } catch (_) {}
   }
 
@@ -227,7 +228,7 @@
     const val = formatValue(t.valueZar, t.currency), cls = closingClass(t.closingDate, t.status), desc = truncate(t.description, 170);
     const saved = savedMap.has(t.ocid);
     el.innerHTML = stamp +
-      '<div class="buyer-head"><span class="buyer-name">' + (t.buyer && window.MWBuyerLogo ? MWBuyerLogo.html(t.buyer) : '') + esc(t.buyer || 'Buyer not listed') + '</span>' + statusBadge + '</div>' +
+      '<div class="buyer-head"><span class="buyer-name">' + (t.buyer && window.MWBuyerLogo ? MWBuyerLogo.html(t.buyer) : '') + '<span class="bn-text">' + esc(t.buyer || 'Buyer not listed') + '</span></span>' + statusBadge + '</div>' +
       '<div class="card-body">' +
       '<h3><a class="card-link" href="' + esc(cardHref(t)) + '">' + esc(t.title) + '</a></h3>' +
       (desc ? '<p class="card-desc">' + esc(desc) + '</p>' : '') +
@@ -496,6 +497,7 @@
     const had = currentOcid; currentOcid = null; currentItem = null;
     if (!o.fromPop && had) {
       if (detailPushed) { detailPushed = false; try { history.back(); } catch (_) {} } // Back and the close button do the same thing
+      else if (canBackDash) { canBackDash = false; try { history.back(); return; } catch (_) { pushOrReplace(false); } }
       else pushOrReplace(false);
     }
     if (lastFocus && lastFocus.isConnected) { try { lastFocus.focus({ preventScroll: true }); } catch (_) {} } else { focusSearchQuietly(); }
@@ -616,6 +618,7 @@
 
   // ------------------------------------------------------------------ back / forward
   window.addEventListener('popstate', () => {
+    if (window.__mwDvClosing || window.__mwDvOpen) return; // that Back only closed a document that was open on top of this page
     st = S.fromParams(location.search);
     syncControls(); renderChips(); load();
     const o = new URLSearchParams(location.search).get('ocid');
@@ -630,6 +633,7 @@
   // old links from the province / category / home pages use the same names, so they keep working
   const deepOcid = (first.get('ocid') || '').trim();
   const fromAlert = first.get('from') === 'alert';
+  canBackDash = first.get('from') === 'dashboard'; // opened from a dashboard notification: closing the tender goes back there
   if (first.get('from')) { if (fromAlert) track('alert_email_click'); first.delete('from'); try { history.replaceState({ mw: 1 }, '', location.pathname + (first.toString() ? '?' + first : '')); } catch (_) {} }
   if (window.MWAuth) MWAuth.hydrateNav();
   syncControls(); renderChips();
