@@ -1,0 +1,385 @@
+/* Made Well document viewer / fill-in editor */
+.dv { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #070f20; color: var(--paper); font-size: 0.95rem; }
+.dv[hidden] { display: none; }
+.dv-bar { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.8rem; background: var(--stage-2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.dv-title { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.dv-title strong { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-title span { color: var(--soft); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-actions, .dv-zoom { display: flex; gap: 0.4rem; align-items: center; }
+
+.dv-btn {
+  font: inherit; font-weight: 600; font-size: 0.88rem; color: var(--paper); background: transparent; text-decoration: none;
+  border: 1.5px solid var(--line); border-radius: 9px; padding: 0.42rem 0.8rem; cursor: pointer; line-height: 1.2; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+}
+.dv-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--bulb); }
+.dv-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dv-btn:focus-visible, .dv-tool:focus-visible, .dv-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.dv-primary { background: var(--gold); border-color: var(--gold); color: #1a1200; }
+.dv-primary:hover:not(:disabled) { background: var(--bulb); border-color: var(--bulb); color: #1a1200; }
+.dv-ico { min-width: 2.3rem; padding: 0.42rem 0.5rem; }
+
+.dv-tools { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; padding: 0.45rem 0.8rem; background: #0e1b38; border-bottom: 1px solid var(--line); }
+.dv-tool { font: inherit; font-weight: 600; font-size: 0.88rem; color: var(--paper); background: var(--stage); border: 1.5px solid var(--line); border-radius: 9px; padding: 0.42rem 0.85rem; cursor: pointer; }
+.dv-tool:hover { border-color: var(--gold); }
+.dv-tool.on { background: var(--gold); border-color: var(--gold); color: #1a1200; }
+.dv-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 0.2rem; }
+.dv-status { margin-left: auto; font-size: 0.82rem; color: var(--soft); }
+.dv-status.ok { color: #7fe0a4; }
+.dv-status.warn { color: var(--bulb); }
+.dv-hint { padding: 0.4rem 0.9rem; font-size: 0.85rem; color: var(--soft); background: #0b1730; border-bottom: 1px solid var(--line); }
+.dv-hint[hidden] { display: none; }
+.dv-placing .dv-hint { color: #1a1200; background: var(--bulb); font-weight: 600; }
+
+.dv-main { flex: 1; min-height: 0; display: flex; }
+.dv-scroll { flex: 1; overflow: auto; padding: 1rem 0.5rem 4rem; -webkit-overflow-scrolling: touch; background: #1a2744; }
+.dv-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: min-content; }
+.dv-loading, .dv-fail { color: var(--soft); text-align: center; padding: 3rem 1rem; max-width: 32rem; }
+.dv-fail p { margin-bottom: 1rem; }
+
+.dv-page { position: relative; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,0.45); flex: none; }
+.dv-page canvas { display: block; }
+.dv-pn { position: absolute; right: 8px; bottom: -1.35rem; font-size: 0.72rem; color: var(--soft); }
+.dv-ov { position: absolute; inset: 0; }
+.dv-placing .dv-page { cursor: crosshair; }
+/* while dropping something new, existing boxes and fields never get in the way */
+.dv-placing .dv-w, .dv-placing .dv-item { pointer-events: none; }
+
+/* existing PDF form fields */
+.dv-w { position: absolute; margin: 0; padding: 0 3px; font-family: Helvetica, Arial, sans-serif; color: #0a0a20; background: rgba(255, 211, 107, 0.28); border: 1px solid rgba(245, 166, 35, 0.8); border-radius: 2px; }
+.dv-w:focus { outline: 2px solid var(--gold); background: rgba(255, 236, 160, 0.55); }
+textarea.dv-w { resize: none; line-height: 1.15; padding-top: 2px; }
+button.dv-w { cursor: pointer; font-size: 1em; line-height: 1; display: flex; align-items: center; justify-content: center; color: #0a0a20; font-weight: 700; padding: 0; }
+button.dv-w-radio { border-radius: 50%; }
+button.dv-w.on { background: rgba(255, 211, 107, 0.6); }
+
+/* free text / tick items */
+.dv-item { position: absolute; color: #0a0a20; }
+.dv-item textarea { width: 100%; height: 100%; margin: 0; padding: 1px 2px; font-family: 'Finger Paint', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; line-height: 1.25; color: #0a0a20; background: transparent; border: 1px solid transparent; border-radius: 2px; resize: none; overflow: hidden; display: block; cursor: text; }
+.dv-item.sel textarea, .dv-item textarea:focus { background: rgba(255, 236, 150, 0.55); border: 1px dashed rgba(179, 107, 0, 0.9); outline: 2px solid var(--gold); resize: none; }
+.dv-item-tick, .dv-item-stamp { background: transparent; border: 1px solid transparent; border-radius: 3px; cursor: grab; touch-action: none; }
+.dv-item-stamp img { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.dv-item-tick svg { width: 100%; height: 100%; display: block; }
+.dv-handle { position: absolute; left: -1.5rem; top: -1px; width: 1.4rem; height: 1.4rem; display: none; align-items: center; justify-content: center; background: var(--stage-2); color: var(--bulb); border: 1px solid var(--line); border-radius: 6px; font-size: 0.9rem; cursor: grab; touch-action: none; user-select: none; }
+.dv-x { position: absolute; right: -0.55rem; top: -1.45rem; width: 1.35rem; height: 1.35rem; display: none; align-items: center; justify-content: center; padding: 0; background: #7a2a2a; color: #fff; border: 0; border-radius: 50%; cursor: pointer; font-size: 1rem; line-height: 1; }
+.dv-item.sel .dv-handle, .dv-item.sel .dv-x { display: flex; }
+.dv-item-tick.sel, .dv-item-stamp.sel { outline: 2px solid var(--gold); background: rgba(255, 236, 150, 0.3); border: 1px dashed rgba(179, 107, 0, 0.9); }
+@media (pointer: coarse) { .dv-handle { width: 1.9rem; height: 1.9rem; left: -2.1rem; } .dv-x { width: 1.8rem; height: 1.8rem; top: -1.9rem; } }
+
+/* quick-fill panel */
+.dv-profile { width: 290px; flex: none; overflow: auto; padding: 0.9rem; background: var(--stage-2); border-right: 1px solid var(--line); }
+.dv-profile[hidden] { display: none; }
+.dv-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
+.dv-profile-help { color: var(--soft); font-size: 0.83rem; margin-bottom: 0.8rem; line-height: 1.45; }
+.dv-chips { display: grid; gap: 0.45rem; }
+.dv-chip { text-align: left; font: inherit; color: var(--paper); background: var(--stage); border: 1.5px solid var(--line); border-radius: 9px; padding: 0.45rem 0.65rem; cursor: pointer; display: grid; gap: 0.1rem; }
+.dv-chip:hover { border-color: var(--gold); }
+.dv-chip span { font-size: 0.72rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.04em; }
+.dv-chip b { font-weight: 600; font-size: 0.9rem; word-break: break-word; }
+
+/* email dialog */
+.dv-email { position: absolute; inset: 0; z-index: 5; background: rgba(5, 10, 22, 0.78); display: flex; align-items: center; justify-content: center; padding: 1rem; overflow: auto; }
+.dv-email[hidden] { display: none; }
+.dv-email-card { width: min(520px, 100%); background: var(--stage-2); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; display: grid; gap: 0.85rem; }
+.dv-email-card h3 { font-size: 1.2rem; }
+.dv-email-card label { display: grid; gap: 0.3rem; font-size: 0.85rem; color: var(--soft); }
+.dv-email-card input[type=text], .dv-email-card textarea { font: inherit; font-size: 1rem; color: var(--paper); background: var(--stage); border: 1.5px solid var(--line); border-radius: 9px; padding: 0.55rem 0.7rem; width: 100%; }
+.dv-email-card input:focus, .dv-email-card textarea:focus { outline: 2px solid var(--gold); outline-offset: 0; border-color: var(--gold); }
+.dv-email-card .dv-check { display: flex; align-items: center; gap: 0.5rem; color: var(--paper); }
+.dv-email-note { font-size: 0.82rem; color: var(--soft); }
+.dv-email-msg { font-size: 0.9rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--stage); }
+.dv-email-msg.ok { color: #7fe0a4; } .dv-email-msg.err { color: #ff9b8c; }
+.dv-email-actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
+
+/* phones */
+@media (max-width: 760px) {
+  .dv-bar { padding: 0.5rem; gap: 0.4rem; }
+  .dv-close span { display: none; }
+  .dv-title { order: 1; flex-basis: 0; }
+  .dv-zoom { order: 2; }
+  .dv-actions { order: 3; width: 100%; }
+  .dv-actions .dv-btn { flex: 1; }
+  .dv-status { margin-left: 0; width: 100%; }
+  .dv-profile { position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 55%; z-index: 4; border-right: 0; border-top: 1px solid var(--line); box-shadow: 0 -10px 30px rgba(0,0,0,0.5); }
+  .dv-chips { grid-template-columns: 1fr 1fr; }
+  .dv-handle { left: auto; right: 1.6rem; top: -1.9rem; }
+  .dv-email-actions .dv-btn { flex: 1; }
+}
+
+/* email: "use my own email" options */
+.dv-own { display: grid; gap: 0.6rem; background: var(--stage); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem; }
+.dv-own[hidden] { display: none; }
+.dv-own-h { font-weight: 600; font-size: 0.9rem; }
+.dv-own-links { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.dv-own-note { font-size: 0.8rem; color: var(--soft); line-height: 1.5; }
+.dv-linkbtn { font: inherit; font-size: inherit; color: var(--bulb); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+
+/* company stamp dialog */
+.dv-stamp-card { max-height: calc(100vh - 2rem); overflow: auto; }
+.dv-stamp-prev { background: #fff; border-radius: 12px; padding: 1rem; display: grid; place-items: center; min-height: 9rem; }
+.dv-stamp-prev img { max-width: 100%; max-height: 14rem; display: block; }
+.dv-seg { display: flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.dv-seg button { flex: 1; font: inherit; font-weight: 600; font-size: 0.9rem; color: var(--soft); background: transparent; border: 0; padding: 0.5rem; cursor: pointer; }
+.dv-seg button.on { background: var(--gold); color: #1a1200; }
+.dv-stamp-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; }
+.dv-stamp-opts .dv-check { font-size: 0.92rem; flex-wrap: wrap; }
+.dv-stamp-opts .dv-check.off { opacity: 0.6; }
+.dv-stamp-opts .dv-check em { font-size: 0.74rem; color: var(--soft); }
+.dv-stamp-opts .dv-date { width: 8.5rem; padding: 0.25rem 0.5rem; font-size: 0.9rem; }
+.dv-swatches { display: flex; gap: 0.6rem; align-items: center; }
+.dv-swatches button { width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid transparent; outline: 2px solid var(--line); cursor: pointer; }
+.dv-swatches button.on { outline-color: var(--gold); border-color: var(--stage-2); }
+@media (max-width: 760px) { .dv-stamp-opts { grid-template-columns: 1fr; } }
+
+/* tall dialogs on small screens: scroll from the top instead of clipping the heading */
+.dv-email { align-items: flex-start; }
+.dv-email-card { margin: auto; }
+
+/* ---- signature items (placed like a stamp) ---- */
+.dv-item-signature { background: transparent; border: 1px solid transparent; border-radius: 3px; cursor: grab; touch-action: none; }
+.dv-item-signature img { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.dv-item-signature.sel { outline: 2px solid var(--gold); background: rgba(255, 236, 150, 0.3); border: 1px dashed rgba(179, 107, 0, 0.9); }
+
+/* ---- dialogs that sit over the whole page (dashboard) ---- */
+.dv-modal-fixed { position: fixed; z-index: 120; }
+
+/* ---- signature pad ---- */
+.dv-sig-card { max-height: calc(100vh - 2rem); overflow: auto; }
+.dv-sig-lab { font-size: 0.85rem; color: var(--soft); margin: 0; }
+.dv-sig-pad { position: relative; background: #fff; border-radius: 12px; border: 2px solid var(--line); overflow: hidden; }
+.dv-sig-pad canvas { display: block; width: 100%; height: 190px; touch-action: none; cursor: crosshair; }
+.dv-sig-base { position: absolute; left: 14px; bottom: 34px; color: #b8bfd0; font-size: 1rem; pointer-events: none; }
+.dv-sig-pad::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 32px; border-bottom: 1.5px dashed #c9cfdd; pointer-events: none; }
+.dv-sig-saved { display: grid; gap: 0.6rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--line); }
+.dv-sig-saved-img { background: #fff; border-radius: 10px; padding: 0.6rem; display: grid; place-items: center; min-height: 5rem; }
+.dv-sig-saved-img img { max-width: 100%; max-height: 7rem; display: block; }
+
+/* ---- download chooser ---- */
+.dv-dl-card { max-height: calc(100vh - 2rem); overflow: auto; }
+.dv-opt { display: flex !important; align-items: flex-start; gap: 0.7rem; padding: 0.75rem 0.85rem; background: var(--stage); border: 1.5px solid var(--line); border-radius: 11px; cursor: pointer; color: var(--paper); }
+.dv-opt:has(input:checked) { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.dv-opt input { margin-top: 0.25rem; accent-color: var(--gold); flex: none; }
+.dv-opt span { display: grid; gap: 0.15rem; }
+.dv-opt b { font-weight: 700; font-size: 0.98rem; }
+.dv-opt small { color: var(--soft); font-size: 0.82rem; line-height: 1.4; }
+.dv-dl-list { display: grid; gap: 0.4rem; max-height: 17rem; overflow: auto; padding: 0.15rem; }
+.dv-dl-list[hidden] { display: none; }
+.dv-dl-all { justify-self: end; font-size: 0.82rem; }
+.dv-dl-row { display: flex !important; align-items: center; gap: 0.65rem; padding: 0.55rem 0.7rem; background: var(--stage); border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; color: var(--paper); }
+.dv-dl-row:has(input:checked) { border-color: var(--gold); }
+.dv-dl-row input { accent-color: var(--gold); width: 1.1rem; height: 1.1rem; flex: none; }
+.dv-dl-name { display: grid; min-width: 0; flex: 1; }
+.dv-dl-name b { font-weight: 600; font-size: 0.92rem; }
+.dv-dl-name small { color: var(--soft); font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-dl-row em { font-style: normal; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; flex: none; }
+.dv-dl-row em.dv-bad { background: #7a2a2a; color: #ffd6d0; }
+.dv-dl-row em.dv-warn { background: var(--bulb); color: #1a1200; }
+
+/* =====================================================================
+   Phones (and short landscape phones). Laptops/desktops are unchanged.
+   One slim top bar + one swipeable tool row that never move, big touch
+   targets, floating zoom buttons, pinch / double-tap zoom.
+   ===================================================================== */
+.dv-s { display: none; }
+.dv-fab { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .dv { height: 100vh; height: 100dvh; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+  .dv-bar { flex-wrap: nowrap; gap: 0.4rem; padding: 0.4rem 0.5rem; padding-top: calc(0.4rem + env(safe-area-inset-top)); }
+  .dv-close { flex: none; min-width: 2.6rem; min-height: 2.6rem; padding: 0.4rem; }
+  .dv-title { order: 0; flex: 1 1 0; min-width: 0; }
+  .dv-title strong { font-size: 0.95rem; }
+  .dv-title > span:not(.dv-status) { display: none; }
+  .dv-title .dv-status { margin: 0; width: auto; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dv-zoom { display: none; }
+  .dv-actions { order: 0; width: auto; flex: none; gap: 0.35rem; }
+  .dv-actions .dv-btn { flex: none; min-height: 2.6rem; padding: 0.4rem 0.75rem; }
+  .dv-l { display: none; } .dv-s { display: inline; }
+
+  /* tools: one row you swipe sideways */
+  .dv-tools { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 0.4rem 0.5rem; gap: 0.35rem; }
+  .dv-tools::-webkit-scrollbar { display: none; }
+  .dv-tools > * { flex: none; }
+  .dv-tools .dv-tool, .dv-tools .dv-btn { min-height: 2.6rem; min-width: 2.6rem; }
+  .dv-sep { display: none; }
+
+  /* the instruction line only shows while you are placing something, floating over the page */
+  .dv-hint { display: none; }
+  .dv-placing .dv-hint { display: block; position: fixed; left: 0.6rem; right: 0.6rem; bottom: calc(5.2rem + env(safe-area-inset-bottom)); z-index: 6; border: 0; border-radius: 12px; padding: 0.6rem 0.9rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); pointer-events: none; text-align: center; }
+
+  /* pages: browser zoom is replaced by our own pinch zoom */
+  .dv-scroll { padding: 0.5rem 0.25rem calc(6rem + env(safe-area-inset-bottom)); touch-action: pan-x pan-y; overscroll-behavior: contain; }
+  .dv-pages { gap: 10px; }
+
+  /* floating zoom buttons */
+  .dv-fab { display: flex; position: absolute; right: 0.6rem; bottom: calc(0.8rem + env(safe-area-inset-bottom)); z-index: 3; background: var(--stage-2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); overflow: hidden; }
+  .dv-fab button { font: inherit; font-weight: 700; font-size: 1.15rem; color: var(--paper); background: transparent; border: 0; min-width: 3rem; min-height: 3rem; cursor: pointer; }
+  .dv-fab button + button { border-left: 1px solid var(--line); }
+  .dv-fab button[data-act=zoom-fit] { font-size: 0.85rem; }
+  .dv-fab button:active { background: var(--gold); color: #1a1200; }
+
+  /* easier to grab */
+  .dv-handle { width: 2rem; height: 2rem; left: auto; right: 2.2rem; top: -2.3rem; font-size: 1.1rem; }
+  .dv-x { width: 2rem; height: 2rem; right: -0.4rem; top: -2.3rem; font-size: 1.2rem; }
+  .dv-w { min-height: 1.4rem; }
+  .dv-email-card, .dv-stamp-card, .dv-sig-card, .dv-dl-card { padding: 1rem; }
+  .dv-email-actions .dv-btn { min-height: 2.6rem; }
+  .dv-chip { min-height: 2.8rem; }
+}
+.dv { -webkit-tap-highlight-color: transparent; }
+
+/* ---- "sign in to fill in" funnel (visitors who aren't signed in) ---- */
+.dv-actions { position: relative; }
+@keyframes dvPulse { 0% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0.85); } 70% { box-shadow: 0 0 0 14px rgba(245, 166, 35, 0); } 100% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0); } }
+@keyframes dvBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.dv-pulse { animation: dvPulse 1.5s ease-out infinite; }
+.dv-funnel { position: absolute; z-index: 30; top: calc(100% + 16px); right: 0; width: min(330px, calc(100vw - 20px)); display: grid; gap: 0.4rem; background: var(--bulb); color: #1a1200; border-radius: 14px; padding: 0.85rem 2.3rem 0.9rem 1rem; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55); animation: dvBob 1.6s ease-in-out infinite; text-align: left; }
+.dv-funnel::before { content: ""; position: absolute; top: -9px; right: 34px; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--bulb); }
+.dv-funnel strong { font-size: 1.02rem; line-height: 1.25; }
+.dv-funnel span { font-size: 0.86rem; line-height: 1.4; }
+.dv-funnel-links { display: flex !important; gap: 0.5rem; margin-top: 0.3rem; flex-wrap: wrap; }
+.dv-funnel .dv-btn { background: rgba(26, 18, 0, 0.1); color: #1a1200; border-color: rgba(26, 18, 0, 0.35); text-decoration: none; }
+.dv-funnel .dv-btn.dv-primary { background: #1a1200; color: var(--bulb); border-color: #1a1200; }
+.dv-funnel-x { position: absolute; top: 0.3rem; right: 0.35rem; width: 2rem; height: 2rem; border: 0; background: transparent; font-size: 1.4rem; line-height: 1; color: #1a1200; cursor: pointer; border-radius: 8px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .dv-funnel { position: fixed; top: calc(3.9rem + env(safe-area-inset-top)); left: 0.6rem; right: 0.6rem; width: auto; }
+  .dv-funnel::before { right: 2.6rem; }
+}
+@media (prefers-reduced-motion: reduce) { .dv-pulse, .dv-funnel { animation: none; } }
+
+/* when a phone fails to draw a page, say so and offer the phone's own PDF viewer */
+.dv-banner { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 .25rem .6rem; padding: .6rem .8rem; border-radius: 12px; background: #2a2210; border: 1px solid var(--gold); color: var(--paper); font-size: .9rem; }
+.dv-banner span { flex: 1; min-width: 0; }
+.dv-banner .dv-btn { flex: none; }
+.dv-pagefail { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .6rem; border-radius: 10px; background: rgba(26, 18, 0, .92); border: 1px solid var(--gold); color: var(--paper); font-size: .8rem; }
+.dv-pagefail .dv-btn { flex: none; }
+
+/* phones: keep the "first document is free" note small so it never hides the document */
+@media (max-width: 760px) {
+  .dv-funnel { padding: 0.55rem 0.8rem 0.65rem; gap: 0.25rem; }
+  .dv-funnel > span:not(.dv-funnel-links) { display: none; }
+  .dv-funnel strong { font-size: 0.95rem; padding-right: 1.8rem; }
+  .dv-funnel .dv-btn { padding: 0.45rem 0.9rem; font-size: 0.9rem; min-height: 0; }
+}
+
+/* tick / cross / circle menu and the circle's resize grip */
+.dv-markwrap { display: inline-block; }
+.dv-menu { position: fixed; z-index: 120; min-width: 10rem; display: grid; gap: 0.15rem; padding: 0.3rem; background: var(--stage-2); border: 1px solid var(--gold); border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); }
+.dv-menu[hidden] { display: none; }
+.dv-menu button { font: inherit; font-weight: 600; font-size: 1rem; text-align: left; color: var(--paper); background: none; border: 0; border-radius: 8px; padding: 0.7rem 0.9rem; cursor: pointer; min-height: 2.6rem; }
+.dv-menu button:hover, .dv-menu button:focus-visible { background: rgba(255, 255, 255, 0.08); color: var(--bulb); outline: none; }
+.dv-menu button.cur { color: var(--bulb); box-shadow: inset 3px 0 0 var(--gold); }
+.dv-grip { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); border: 2px solid #1a1200; cursor: nwse-resize; display: none; touch-action: none; z-index: 2; }
+.dv-item.sel .dv-grip { display: block; }
+@media (pointer: coarse) { .dv-grip { width: 26px; height: 26px; right: -13px; bottom: -13px; } }
+
+/* your own quick-fill chips and the add form */
+.dv-chipwrap { display: flex; align-items: stretch; gap: .25rem; }
+.dv-chipwrap .dv-chip { flex: 1; min-width: 0; }
+.dv-chip-x { flex: none; width: 2.2rem; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--soft); font-size: 1.2rem; cursor: pointer; }
+.dv-chip-x:hover { color: #ffb3ab; border-color: #b3372b; }
+.dv-qf-add { margin: .75rem 0 .5rem; border-top: 1px dashed var(--line); padding-top: .75rem; }
+.dv-qf-add summary { cursor: pointer; font-weight: 600; color: var(--bulb); }
+.dv-qf-form { display: grid; gap: .5rem; margin-top: .6rem; }
+.dv-qf-form input { font: inherit; padding: .6rem .7rem; border-radius: 8px; border: 2px solid transparent; background: var(--paper); color: #1d1d1d; min-width: 0; }
+.dv-qf-form input:focus { outline: none; border-color: var(--gold); }
+.dv-qf-msg { margin: 0; color: #ffb3ab; font-size: .88rem; }
+
+/* Duplicate button on the selected box (sits left of the delete x) */
+.dv-dup { position: absolute; right: 1.0rem; top: -1.45rem; width: 1.35rem; height: 1.35rem; display: none; align-items: center; justify-content: center; padding: 0; background: var(--stage-2); color: var(--bulb); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }
+.dv-dup:hover { border-color: var(--gold); }
+.dv-item.sel .dv-dup { display: flex; }
+@media (pointer: coarse) { .dv-dup { width: 1.8rem; height: 1.8rem; top: -1.9rem; right: 1.55rem; } }
+@media (max-width: 760px) { .dv-dup { width: 2rem; height: 2rem; right: 4.5rem; top: -2.3rem; } }
+
+/* ---- text formatting bar: a row in the header that drops down under the toolbar while a text box is selected ---- */
+.dv-fmtwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s ease; background: #0b1730; border-bottom: 1px solid transparent; }
+.dv-fmtwrap.open { grid-template-rows: 1fr; border-bottom-color: var(--line); }
+.dv-fmtwrap > .dv-fmt { overflow: hidden; min-height: 0; }
+.dv-fmtwrap:not(.open) > .dv-fmt { visibility: hidden; }
+.dv-fmt-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: .45rem .8rem; }
+@media (prefers-reduced-motion: reduce) { .dv-fmtwrap { transition: none; } }
+.dv-fmt select { box-sizing: border-box; height: 2.2rem; font: inherit; font-size: .92rem; font-weight: 600; color: var(--paper); background: var(--stage); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .5rem; min-height: 2.2rem; }
+.dv-fmt button { box-sizing: border-box; font: inherit; color: var(--paper); background: var(--stage); border: 1px solid var(--line); border-radius: 8px; min-width: 2.2rem; min-height: 2.2rem; padding: 0 .55rem; cursor: pointer; }
+.dv-fmt button:hover { border-color: var(--gold); }
+.dv-fmt button.on, .dv-fmt button[aria-pressed="true"] { background: var(--gold); color: #1a1200; border-color: var(--gold); }
+.dv-fmt-size { display: inline-flex; align-items: center; gap: .15rem; }
+.dv-fmt-size button { min-width: 2rem; padding: 0; font-size: 1.1rem; }
+.dv-fmt-sz { box-sizing: border-box; width: 3.2rem; height: 2.2rem; text-align: center; font: inherit; font-size: .95rem; line-height: 1; font-weight: 700; color: #1d1d1d; background: var(--paper); border: 2px solid transparent; border-radius: 8px; min-height: 2.2rem; padding: 0 .2rem; -moz-appearance: textfield; }
+.dv-fmt-sz::-webkit-outer-spin-button, .dv-fmt-sz::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.dv-fmt-sz:focus { outline: none; border-color: var(--gold); }
+.dv-fmt-colors { display: inline-flex; gap: .3rem; margin-left: .15rem; }
+.dv-fmt-colors button { min-width: 1.5rem; width: 1.5rem; min-height: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .55); }
+.dv-fmt-colors button.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+@media (pointer: coarse) { .dv-fmt select, .dv-fmt button, .dv-fmt-sz { min-height: 2.5rem; height: 2.5rem; } .dv-fmt-colors button { width: 1.8rem; height: 1.8rem; min-width: 1.8rem; min-height: 1.8rem; } .dv-fmt-row { padding: .4rem .5rem; gap: .35rem .45rem; } }
+
+/* phones: one tidy row that scrolls sideways (like the toolbar above it), so the header stays compact */
+@media (max-width: 760px) {
+  .dv-fmt-row { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .dv-fmt-row::-webkit-scrollbar { display: none; }
+  .dv-fmt-row > * { flex: none; }
+  .dv-fmt-colors button { min-height: 1.8rem; height: 1.8rem; }
+  /* compact sizes so Font, size, B, I and U are all in view; the colours are one swipe away */
+  .dv-fmt select { font-size: .8rem; padding: .3rem .2rem; max-width: 6.7rem; }
+  .dv-fmt-size button { min-width: 1.75rem; padding: 0; }
+  .dv-fmt-sz { width: 2.2rem; }
+  .dv-fmt-b, .dv-fmt-i, .dv-fmt-u { min-width: 1.8rem; padding: 0 .3rem; }
+  .dv-fmt-row { gap: .35rem .4rem; }
+}
+
+/* ---- v21: undo/redo, save states, tour, review list, touch ---- */
+.dv-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 0.25rem; }
+.dv-status.err { color: #ff9b8c; }
+.dv-retry { font-size: 0.82rem; padding: 0.3rem 0.7rem; }
+.dv-modal-fixed { position: fixed; z-index: 40; }
+.dv-tut .dv-tut-p, .dv-rv li { line-height: 1.45; }
+.dv-tut .dv-tut-n { margin: 0; }
+.dv-rv { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.dv-rv li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.dv-rv li > span:first-child { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.dv-ok { background: #1f6b43; color: #fff; } .dv-warn { background: var(--gold); color: #1a1200; } .dv-na { background: var(--line); color: var(--paper); }
+.dv-rv-h { margin: 0.4rem 0 0; }
+.dv-tool:focus-visible, .dv-btn:focus-visible, .dv-email-card :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .dv-btn, .dv-tool, .dv-btn.dv-ico { min-height: 44px; min-width: 44px; }
+  .dv-btn.dv-ico { width: 44px; height: 44px; }
+  .dv-tools { gap: 0.5rem; }
+  .dv-pages, .dv-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .dv-item textarea { font-size: max(16px, 1em); }   /* stops iPhones zooming in when you tap a text box */
+  .dv-email-card { max-height: 92vh; overflow: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .dv *, .dv *::before, .dv *::after { animation: none !important; transition: none !important; } }
+
+.dv-dl-up { display: grid; gap: .4rem; justify-items: start; margin-top: .2rem; }
+.dv-dl-up[hidden] { display: none; }
+.dv-dl-up small { color: var(--soft); }
+.dv-dl-extra { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; width: 100%; }
+.dv-dl-extra li { display: flex; justify-content: space-between; gap: .75rem; align-items: center; padding: .45rem .7rem; background: var(--stage); border: 1.5px solid var(--gold); border-radius: 10px; font-size: .9rem; overflow-wrap: anywhere; }
+
+.dv-dl-btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+.dv-email-msg.ok { color: #1f7a4d; }
+
+/* quotation maker */
+.mw-quote { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: rgba(15,20,30,.5); padding: 1rem; overflow: auto; }
+.mq-card { width: min(680px, 100%); max-height: 92vh; overflow: auto; background: #fff; border-radius: 16px; padding: 1.2rem 1.3rem; display: grid; gap: .9rem; }
+.mq-card h3 { margin: 0; }
+.mq-lead { margin: 0; color: #555d6b; }
+.mq-set { border: 1px solid #e1e4ea; border-radius: 12px; padding: .8rem .9rem .9rem; display: grid; gap: .7rem; min-width: 0; }
+.mq-set legend { font-weight: 700; padding: 0 .35rem; }
+.mq-card label { display: grid; gap: .25rem; font-size: .88rem; color: #3a4150; min-width: 0; }
+.mq-card input:not([type=checkbox]), .mq-card textarea { font: inherit; padding: .55rem .65rem; border: 1.5px solid #cfd4dd; border-radius: 9px; width: 100%; box-sizing: border-box; }
+.mq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.mq-logo { display: flex; gap: .8rem; align-items: center; }
+.mq-logo small { display: block; color: #6b7280; margin-top: .3rem; }
+.mq-logo-box { width: 120px; height: 64px; border: 1.5px dashed #b7bdc9; border-radius: 10px; display: grid; place-items: center; color: #8a909c; font-size: .8rem; overflow: hidden; flex: none; }
+.mq-logo-box img { max-width: 100%; max-height: 100%; }
+.mq-swatches { display: flex; gap: .5rem; align-items: center; font-size: .88rem; }
+.mq-sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #c3c8d2; cursor: pointer; padding: 0; }
+.mq-sw[aria-checked=true] { box-shadow: 0 0 0 2.5px #222; }
+.mq-items { display: grid; gap: .6rem; }
+.mq-item { display: grid; grid-template-columns: 1fr 70px 110px auto; gap: .5rem; align-items: end; }
+.mq-vat { display: flex !important; gap: .5rem; align-items: flex-start; }
+.mq-totals { display: grid; gap: .2rem; justify-items: end; font-size: .95rem; }
+.mq-totals div { display: flex; gap: 1.2rem; }
+.mq-grand { font-size: 1.1rem; font-weight: 700; }
+.mq-msg.err { color: #b3261e; }
+@media (max-width: 600px) { .mq-grid { grid-template-columns: 1fr; } .mq-item { grid-template-columns: 1fr 1fr; } .mq-item .mq-d { grid-column: 1 / -1; } }

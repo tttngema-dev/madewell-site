@@ -1,0 +1,30 @@
+/* v21 dashboard add-ons. Uses the existing Made Well colours and fonts; nothing new in the palette. */
+.saved-tools { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.saved-tools input { flex: 1 1 12rem; min-height: 44px; }
+.saved-tools select { min-height: 44px; }
+
+.notif-wrap { position: relative; display: inline-block; order: 3; margin-left: .75rem; }
+.top .site-nav { margin-left: auto; }
+@media (max-width: 900px) { .notif-wrap { order: 0; margin-left: auto; margin-right: .6rem; } .top .site-nav { margin-left: 0; } }
+.bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: inherit; cursor: pointer; }
+.bell-btn:hover, .bell-btn[aria-expanded="true"] { background: rgba(255,255,255,.16); }
+.notif-n { position: absolute; top: 1px; right: 0; min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem; box-sizing: border-box; border-radius: 999px; background: #e8402f; color: #fff; font-weight: 700; font-size: .72rem; line-height: 1.05rem; text-align: center; border: 2px solid var(--stage, #122244); }
+.notif-panel { position: fixed; top: 4.5rem; right: 1rem; z-index: 60; width: min(23rem, calc(100vw - 2rem)); max-height: min(32rem, 80vh); overflow: auto; background: var(--stage, #122244); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.4); padding: .5rem; }
+@media (max-width: 600px) { .notif-panel { top: 4rem; right: .5rem; left: .5rem; width: auto; } }
+.np-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .4rem .5rem .6rem; font-size: 1.05rem; }
+.np-list { list-style: none; margin: .5rem 0 0; padding: 0; }
+.np-list li { border-radius: 8px; }
+.np-list li.unread { background: rgba(62,207,142,.13); box-shadow: inset 3px 0 0 #3ecf8e; }
+.np-list li.unread strong::before { content: ""; display: inline-block; width: .55rem; height: .55rem; margin-right: .45rem; border-radius: 50%; background: #3ecf8e; }
+.np-list a { display: block; padding: .6rem .5rem; text-decoration: none; color: inherit; }
+.np-list a:hover, .np-list a:focus-visible { background: rgba(255,255,255,.07); }
+.np-list span { display: block; font-size: .85rem; opacity: .85; }
+.np-list small { opacity: .65; }
+.np-list li.unread small { color: #3ecf8e; opacity: 1; font-weight: 700; }
+.np-prefs { padding: .5rem 0; display: grid; gap: .4rem; }
+.np-prefs label { display: flex; gap: .5rem; align-items: flex-start; }
+
+/* accessibility basics shared by the v21 pages */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.dash-main :focus-visible, .notif-panel :focus-visible { outline: 3px solid var(--gold, #f5a623); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
