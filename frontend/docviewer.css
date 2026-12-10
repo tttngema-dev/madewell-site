@@ -383,3 +383,49 @@ button.dv-w.on { background: rgba(255, 211, 107, 0.6); }
 .mq-grand { font-size: 1.1rem; font-weight: 700; }
 .mq-msg.err { color: #b3261e; }
 @media (max-width: 600px) { .mq-grid { grid-template-columns: 1fr; } .mq-item { grid-template-columns: 1fr 1fr; } .mq-item .mq-d { grid-column: 1 / -1; } }
+
+/* ---- quotation maker: a light card, so every control gets dark-on-light colours (the viewer's own buttons are light-on-dark) ---- */
+.mq-card { color: #1c2230; color-scheme: light; box-sizing: border-box; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.mq-card h3 { font-size: 1.25rem; color: #101828; }
+.mq-card .mq-lead { color: #475066; }
+.mq-card .mq-set { background: #f8f9fc; min-width: 0; margin: 0; }
+.mq-card .mq-set legend { color: #101828; }
+.mq-card label, .mq-card label small { color: #3a4150; }
+.mq-card input:not([type=checkbox]), .mq-card textarea { color: #101828; background: #fff; border-color: #aab1bf; }
+.mq-card input::placeholder, .mq-card textarea::placeholder { color: #7b8394; }
+.mq-card input:focus-visible, .mq-card textarea:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 1px; border-color: #1d4ed8; }
+.mq-card .mq-wide { grid-column: 1 / -1; }
+.mq-card .mq-logo-box { color: #5b6272; background: #fff; border-color: #98a0b0; }
+.mq-card .mq-logo small, .mq-card .mq-swatches { color: #3a4150; }
+.mq-card .mq-vat { color: #1c2230; align-items: flex-start; }
+.mq-card .mq-vat input { width: 1.2rem; height: 1.2rem; margin-top: .1rem; flex: none; accent-color: #1d4ed8; }
+.mq-card .mq-totals { color: #101828; }
+
+/* buttons */
+.mq-card .dv-btn { color: #1c2230; background: #fff; border: 1.5px solid #8b93a5; min-height: 2.6rem; white-space: normal; }
+.mq-card .dv-btn:hover:not(:disabled) { color: #0b3aa8; border-color: #1d4ed8; background: #eef3ff; }
+.mq-card .dv-btn:focus-visible, .mq-card .dv-linkbtn:focus-visible, .mq-card .mq-sw:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+.mq-card .dv-primary, .mq-card .dv-primary:hover:not(:disabled) { color: #fff; background: #1d4ed8; border-color: #1d4ed8; }
+.mq-card .dv-primary:hover:not(:disabled) { background: #1b43b8; }
+.mq-card .dv-linkbtn { color: #0b3aa8; font-weight: 600; text-decoration: underline; min-height: 2.2rem; padding: 0 .25rem; }
+.mq-card .mq-sw { width: 30px; height: 30px; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #8b93a5; }
+.mq-card .mq-sw[aria-checked=true] { box-shadow: 0 0 0 3px #101828; transform: scale(1.08); }
+.mq-card .mq-msg { margin: 0; padding: .55rem .7rem; border-radius: 9px; background: #fdecea; }
+.mq-card .mq-msg.err { color: #8f1a12; }
+.mq-card .dv-email-actions { position: sticky; bottom: -1.2rem; z-index: 2; margin: 0 -1.3rem -1.2rem; padding: .8rem 1.3rem; background: #fff; border-top: 1px solid #d5d9e2; justify-content: flex-end; }
+
+/* phones: nothing may be wider than the screen */
+@media (max-width: 600px) {
+  .mw-quote { padding: 0; place-items: stretch; }
+  .mq-card { width: 100%; max-height: none; min-height: 100%; border-radius: 0; padding: 1rem .9rem; }
+  .mq-card .mq-set { padding: .7rem .7rem .8rem; }
+  .mq-card .mq-logo { flex-wrap: wrap; }
+  .mq-card .mq-logo-box { width: 100%; max-width: 160px; }
+  .mq-card .mq-item { grid-template-columns: 1fr 1fr; padding: .6rem; border: 1px solid #d5d9e2; border-radius: 10px; background: #fff; }
+  .mq-card .mq-item .dv-linkbtn { grid-column: 1 / -1; justify-self: end; }
+  .mq-card .mq-totals div { gap: .8rem; }
+  .mq-card .dv-email-actions { margin: 0 -.9rem -1rem; padding: .7rem .9rem; bottom: -1rem; flex-wrap: nowrap; }
+  .mq-card .dv-email-actions .dv-btn { flex: 1 1 0; padding: .4rem .3rem; font-size: .85rem; }
+  .mq-card .dv-email-actions .dv-primary { flex: 1.6 1 0; }
+  .mq-card input:not([type=checkbox]), .mq-card textarea { font-size: 16px; } /* stops phones zooming in on the box */
+}

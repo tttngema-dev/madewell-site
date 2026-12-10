@@ -67,10 +67,10 @@ adminRouter.get('/admin/summary', async (req, res) => {
     const now = Date.now(), r = req.query.range;
     const sast = new Date(now + 2 * 36e5); sast.setUTCHours(0, 0, 0, 0);
     const since = r === '30d' ? now - 30 * 864e5 : r === '7d' ? now - 7 * 864e5 : sast.getTime() - 2 * 36e5;
-    const range = () => supabase.from('site_events').gte('created_at', new Date(since).toISOString()).order('created_at', { ascending: true });
+    const q = (cols) => () => supabase.from('site_events').select(cols).gte('created_at', new Date(since).toISOString()).order('created_at', { ascending: true });
     let geoReady = true, events;
-    try { events = await fetchAll(() => range().select('visitor,event,step,source,device,created_at,country,region,city')); }
-    catch (_) { geoReady = false; events = await fetchAll(() => range().select('visitor,event,step,source,device,created_at')); } // columns not added yet
+    try { events = await fetchAll(q('visitor,event,step,source,device,created_at,country,region,city')); }
+    catch (_) { geoReady = false; events = await fetchAll(q('visitor,event,step,source,device,created_at')); } // columns not added yet
     const { data: regs, error } = await supabase.from('company_registrations').select('reference,status,created_at,paid_at,contact_email,work_status,data').order('created_at', { ascending: false }).limit(300);
     if (error) throw new Error(error.message);
 
