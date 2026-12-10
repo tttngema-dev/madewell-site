@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { supabase } from '../supabase.js';
 import { push } from '../notify.js';
-import { lookupGeo, placeLabel } from '../lib/geo.js';
+import { lookupGeo, cityLabel, clientIp } from '../lib/geo.js';
 
 export const trackRouter = Router();
 export const adminRouter = Router();
@@ -23,7 +23,7 @@ trackRouter.post('/track', async (req, res) => {
     if (!/^[a-z0-9]{8,40}$/.test(v || '') || !EVENTS.has(e) || limited(req.ip)) return;
     const step = e === 'step' ? Math.min(5, Math.max(1, parseInt(s, 10) || 1)) : null;
     const source = clean(src, 30) || 'direct', device = dev === 'mobile' ? 'mobile' : 'desktop';
-    const geo = await lookupGeo(req.ip, req.headers); // place names only; the address itself is not kept
+    const geo = await lookupGeo(clientIp(req), req.headers); // place names only; the address itself is not kept
     const row = { visitor: v, event: e, step, path: clean(p), source, device };
     const withPlace = geo ? { ...row, country: geo.country || null, region: geo.region || null, city: geo.city || null } : row;
     let ins = await supabase.from('site_events').insert(withPlace);
@@ -94,8 +94,8 @@ adminRouter.get('/admin/summary', async (req, res) => {
     funnel.push(['Paid (confirmed by PayFast)', paid.length]);
     const sources = {}; vs.forEach((v) => { sources[v.source] = (sources[v.source] || 0) + 1; });
     const countries = {}, places = {};
-    vs.forEach((v) => { const c = v.country || 'Unknown'; countries[c] = (countries[c] || 0) + 1; const pl = placeLabel(v.country, v.region, v.city); places[pl] = (places[pl] || 0) + 1; });
-    vs.forEach((v) => { v.place = placeLabel(v.country, v.region, v.city); });
+    vs.forEach((v) => { const c = v.country || 'Unknown'; countries[c] = (countries[c] || 0) + 1; const pl = cityLabel(v.country, v.region, v.city); places[pl] = (places[pl] || 0) + 1; });
+    vs.forEach((v) => { v.place = cityLabel(v.country, v.region, v.city); });
     const live = vs.filter((v) => now - v.last < 3e5);
     res.json({
       generated: now,

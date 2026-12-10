@@ -25,7 +25,7 @@
 <body>
   <header class="top">
     <a class="brand" href="index.html" aria-label="Made Well home"><img src="logo.png" alt="Made Well" width="57" height="84" /></a>
-    <span class="notif-wrap"><button type="button" class="bell-btn" id="notif-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="notif-panel" aria-label="Notifications"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="notif-n" id="notif-n" hidden></span></button></span>
+    <span class="notif-wrap"><a href="notifications.html" class="bell-btn" id="notif-btn" aria-label="Notifications"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="notif-n" id="notif-n" hidden></span></a></span>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">&#9776;</button>
     <nav id="site-nav" class="site-nav" aria-label="Main">
       <a href="tenders.html">Tenders</a>
@@ -245,12 +245,6 @@
     </div>
     <p class="manage-sub"><button type="button" class="linkish" id="manage-sub">Manage subscription</button></p>
   </main>
-
-  <div id="notif-panel" class="notif-panel" role="dialog" aria-modal="false" aria-label="Notifications" hidden>
-    <div class="np-head"><strong>Notifications</strong><span><button type="button" class="linkish" id="np-readall">Mark all as read</button> <button type="button" class="linkish" id="np-prefs-toggle" aria-expanded="false">Settings</button> <button type="button" class="linkish" id="np-close" aria-label="Close notifications">&times;</button></span></div>
-    <div id="np-prefs" class="np-prefs" hidden></div>
-    <ul id="np-list" class="np-list" aria-live="polite"></ul>
-  </div>
 
   <footer class="site-footer">
   <div class="sf-wrap">

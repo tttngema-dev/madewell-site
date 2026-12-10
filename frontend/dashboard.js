@@ -33,6 +33,7 @@
     const nm = (user.email || '').split('@')[0]; const hello = $('#hello-name'); if (hello && nm) hello.textContent = '';
     $('#btn-signout').addEventListener('click', async () => {
       if (window.MWLoader) MWLoader.show('Signing you out…');
+      try { sessionStorage.removeItem('mw_nc'); } catch (_) {}
       await MWAuth.signOut();
       location.href = 'index.html';
     });

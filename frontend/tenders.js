@@ -633,7 +633,7 @@
   // old links from the province / category / home pages use the same names, so they keep working
   const deepOcid = (first.get('ocid') || '').trim();
   const fromAlert = first.get('from') === 'alert';
-  canBackDash = first.get('from') === 'dashboard'; // opened from a dashboard notification: closing the tender goes back there
+  canBackDash = ['dashboard', 'notifications'].includes(first.get('from')); // opened from a dashboard notification: closing the tender goes back there
   if (first.get('from')) { if (fromAlert) track('alert_email_click'); first.delete('from'); try { history.replaceState({ mw: 1 }, '', location.pathname + (first.toString() ? '?' + first : '')); } catch (_) {} }
   if (window.MWAuth) MWAuth.hydrateNav();
   syncControls(); renderChips();
