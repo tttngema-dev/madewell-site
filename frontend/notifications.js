@@ -6,6 +6,10 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (p, o) => window.MWAuth.api(p, o);
   const CACHE = 'mw_nc';
+  // Inside the dashboard the page runs as a layer in a frame: closing, opening a tender and the unread number are passed up to the dashboard.
+  const EMBED = (() => { try { return window.parent !== window && /[?&]embed=1/.test(location.search); } catch (_) { return false; } })();
+  if (EMBED) document.documentElement.classList.add('embed');
+  const up = (m) => { try { window.parent.postMessage(Object.assign({ mwnc: 1 }, m), location.origin); } catch (_) {} };
 
   // ---------------------------------------------------------------- what each kind looks like
   const P = {
@@ -76,6 +80,7 @@
     const c = $('#cnt'); c.hidden = !unread; c.textContent = unread > 99 ? '99+' : unread; $('#t-unread').setAttribute('aria-label', unread ? 'Unread, ' + unread : 'Unread');
     $('#readall').disabled = !unread;
     document.title = (unread ? '(' + unread + ') ' : '') + 'Notifications · Made Well';
+    if (EMBED) up({ t: 'unread', n: unread });
     if (!shown.length) {
       const none = filter === 'unread';
       list.innerHTML = '<div class="empty"><div class="big"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (none ? P.shield : P.bell) + '</svg></div>' +
@@ -120,6 +125,7 @@
     document.querySelectorAll('.it.unread').forEach((li) => { if (ids === 'all' || ids.includes(+li.dataset.id)) li.classList.remove('unread'); });
     const c = $('#cnt'); c.hidden = !unread; c.textContent = unread > 99 ? '99+' : unread; $('#readall').disabled = !unread;
     document.title = (unread ? '(' + unread + ') ' : '') + 'Notifications · Made Well';
+    if (EMBED) up({ t: 'unread', n: unread });
     if (filter === 'unread') setTimeout(draw, 250);
   }
   $('#list').addEventListener('click', async (e) => {
@@ -132,7 +138,7 @@
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // new tab: the browser handles it
     e.preventDefault();
     await Promise.race([save, new Promise((r) => setTimeout(r, 1200))]); // let "read" reach the server before the page changes
-    location.href = href;
+    if (EMBED) up({ t: 'go', href }); else location.href = href;
   });
   $('#readall').addEventListener('click', async () => {
     if (!unread) return;
@@ -144,6 +150,7 @@
   }));
   $('#more').addEventListener('click', () => { $('#more').textContent = 'Loading…'; load(true).then(() => { $('#more').textContent = 'Show older notifications'; }); });
   $('#back').addEventListener('click', () => {
+    if (EMBED) { up({ t: 'close' }); return; }
     let same = false; try { same = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (_) {}
     if (same && history.length > 1) history.back(); else location.href = 'dashboard.html';
   });
@@ -167,6 +174,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && user) load(); });
   setInterval(() => { if (!document.hidden && user) { load(); document.querySelectorAll('.it').forEach((li) => { const n = items.find((x) => x.id === +li.dataset.id); const s = li.querySelector('small'); if (n && s) s.textContent = ago(n.created_at); }); } }, 60000);
   window.addEventListener('online', () => user && load());
+  window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.mwnc === 1 && e.data.t === 'show' && user) load(); });
 
   // ---------------------------------------------------------------- start
   (async function start() {

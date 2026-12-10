@@ -79,3 +79,7 @@ button { font: inherit; color: inherit; }
   .nmain { margin-top: 1rem; background: rgba(18,34,68,.55); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; min-height: 40vh; }
 }
 @media (prefers-reduced-motion: reduce) { .sk i, .sk b { animation: none; } .it a, .prefs input, .prefs input::after { transition: none; } }
+
+/* inside the dashboard (frame): the dashboard supplies the panel, so drop the page's own card styling */
+html.embed body { background: var(--stage); }
+html.embed .nmain { margin: 0; background: none; border: 0; border-radius: 0; min-height: 0; }
